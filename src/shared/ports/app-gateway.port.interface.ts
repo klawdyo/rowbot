@@ -1,0 +1,33 @@
+import type {
+  IAgentDescriptor,
+  IAgentTablePatchSummary,
+} from '../../features/agent-chat/domain/agent-chat.interface';
+import type {
+  ICacheEntrySummary,
+  ICachedDocument,
+} from '../../features/cache-storage/domain/cache-entry.interface';
+import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
+import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
+
+/**
+ * Define a porta de saída consumida pelas stores Pinia do renderer para isolar o Electron IPC.
+ */
+export interface IAppGatewayPort {
+  listRecentEntries(): Promise<ICacheEntrySummary[]>;
+  loadCachedDocument(entryId: string): Promise<ICachedDocument>;
+  ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument>;
+  reprocessCachedDocument(
+    entryId: string,
+    profile: 'standard' | 'dense-columns' | 'loose-alignment',
+  ): Promise<ICachedDocument>;
+  exportSpreadsheet(
+    table: IExtractedTable,
+    options: IExportOptions,
+  ): Promise<{ filePath: string; exportedRows: number }>;
+  discoverInstalledAgents(): Promise<IAgentDescriptor[]>;
+  runAgentTableCommand(
+    agent: IAgentDescriptor,
+    prompt: string,
+    activeTable: IExtractedTable,
+  ): Promise<{ reply: string; patch?: IAgentTablePatchSummary }>;
+}

@@ -1,0 +1,156 @@
+import { defineStore } from 'pinia';
+import { computed, ref } from 'vue';
+import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-table.interface';
+import type {
+  ExportRowScope,
+  IExportColumnConfig,
+  SpreadsheetExportFormat,
+} from '../domain/export-options.interface';
+import { getAppGateway } from '../../../shared/adapters/app-gateway.registry';
+
+/**
+ * Gerencia o drawer de exportação XLS/XLSX, cabeçalho opcional, seleção e reordenação de colunas.
+ */
+export const useExportStore = defineStore('xls-export', () => {
+  // Estado de abertura e configuração da exportação
+  const isOpen = ref<boolean>(false);
+  const format = ref<SpreadsheetExportFormat>('xls');
+  const includeHeader = ref<boolean>(true);
+  const rowScope = ref<ExportRowScope>('all');
+  const columns = ref<IExportColumnConfig[]>([]);
+  const isExporting = ref<boolean>(false);
+  const lastExportFeedback = ref<string | null>(null);
+
+  // Lista apenas das colunas selecionadas na ordem exata de saída
+  const selectedColumns = computed(() => {
+    // Filtra colunas marcadas preservando o índice de reordenação
+    return columns.value.filter((col) => col.included);
+  });
+
+  /**
+   * Abre o drawer de exportação sincronizando as colunas disponíveis da tabela ativa.
+   */
+  function openDrawerForTable(table: IExtractedTable): void {
+    // Inicializa a lista de configuração a partir das colunas da tabela atual
+    columns.value = table.columns.map((col) => ({
+      columnId: col.id,
+      header: col.header,
+      semanticType: col.semanticType,
+      included: true,
+    }));
+    lastExportFeedback.value = null;
+    isOpen.value = true;
+  }
+
+  /**
+   * Fecha o drawer lateral de exportação.
+   */
+  function closeDrawer(): void {
+    // Oculta o painel de exportação
+    isOpen.value = false;
+  }
+
+  /**
+   * Alterna a inclusão de uma coluna específica na planilha exportada.
+   */
+  function toggleColumnIncluded(columnId: string): void {
+    // Localiza a coluna e inverte sua marcação de exportação
+    const target = columns.value.find((col) => col.columnId === columnId);
+    if (target) {
+      target.included = !target.included;
+    }
+  }
+
+  /**
+   * Seleciona todas as colunas ou apenas as colunas semânticas identificadas (Email, CPF, Telefone).
+   */
+  function applyColumnPreset(preset: 'all' | 'semantic-only'): void {
+    // Atualiza a seleção de cada coluna de acordo com o preset escolhido
+    for (const col of columns.value) {
+      col.included = preset === 'all' ? true : col.semanticType !== 'generic';
+    }
+  }
+
+  /**
+   * Move uma coluna uma posição acima ou abaixo na ordem final de exportação.
+   */
+  function moveColumnByOffset(index: number, offset: -1 | 1): void {
+    // Calcula o índice de destino e protege contra limites inválidos
+    const targetIndex = index + offset;
+    if (targetIndex < 0 || targetIndex >= columns.value.length) {
+      return;
+    }
+
+    // Reordena o array de forma imutável para reatividade previsível no Vue
+    const nextOrder = [...columns.value];
+    const [moved] = nextOrder.splice(index, 1);
+    nextOrder.splice(targetIndex, 0, moved);
+    columns.value = nextOrder;
+  }
+
+  /**
+   * Reordena uma coluna a partir de uma operação de drag-and-drop entre dois índices.
+   */
+  function reorderColumn(fromIndex: number, toIndex: number): void {
+    // Ignora movimentos inválidos ou para a mesma posição
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= columns.value.length ||
+      toIndex >= columns.value.length
+    ) {
+      return;
+    }
+
+    // Move o elemento da posição de origem para a posição de destino
+    const nextOrder = [...columns.value];
+    const [moved] = nextOrder.splice(fromIndex, 1);
+    nextOrder.splice(toIndex, 0, moved);
+    columns.value = nextOrder;
+  }
+
+  /**
+   * Executa a exportação da planilha pela porta IAppGatewayPort e registra o feedback ao usuário.
+   */
+  async function executeExport(table: IExtractedTable): Promise<void> {
+    // Impede exportação sem colunas selecionadas
+    if (selectedColumns.value.length === 0) {
+      lastExportFeedback.value = 'Selecione pelo menos uma coluna antes de exportar.';
+      return;
+    }
+
+    // Chama o adaptador de exportação com as opções atuais
+    isExporting.value = true;
+    try {
+      const result = await getAppGateway().exportSpreadsheet(table, {
+        format: format.value,
+        includeHeader: includeHeader.value,
+        rowScope: rowScope.value,
+        columns: columns.value,
+      });
+      const headerLabel = includeHeader.value ? 'com cabeçalho' : 'sem cabeçalho';
+      lastExportFeedback.value = `Planilha ${format.value.toUpperCase()} gerada (${result.exportedRows} linhas, ${selectedColumns.value.length} colunas, ${headerLabel}) em ${result.filePath}.`;
+    } finally {
+      isExporting.value = false;
+    }
+  }
+
+  return {
+    isOpen,
+    format,
+    includeHeader,
+    rowScope,
+    columns,
+    selectedColumns,
+    isExporting,
+    lastExportFeedback,
+    openDrawerForTable,
+    closeDrawer,
+    toggleColumnIncluded,
+    applyColumnPreset,
+    moveColumnByOffset,
+    reorderColumn,
+    executeExport,
+  };
+});

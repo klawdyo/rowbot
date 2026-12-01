@@ -1,0 +1,496 @@
+import {
+  auditTableColumns,
+  classifyColumnSemanticType,
+} from '../../features/data-validation/domain/validation-br.service';
+import type {
+  IAgentDescriptor,
+  IAgentTablePatchSummary,
+} from '../../features/agent-chat/domain/agent-chat.interface';
+import type {
+  ICacheEntrySummary,
+  ICachedDocument,
+} from '../../features/cache-storage/domain/cache-entry.interface';
+import type {
+  IExtractedTable,
+  ITableColumn,
+  ITableRow,
+} from '../../features/pdf-extraction/domain/extracted-table.interface';
+import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
+import type { IAppGatewayPort } from '../ports/app-gateway.port.interface';
+
+/**
+ * Constrói uma tabela sintética já classificada e auditada em tempo real pelo validation-br.
+ */
+function buildValidatedTable(
+  id: string,
+  name: string,
+  pageRange: { start: number; end: number },
+  rawHeaders: Array<{ id: string; header: string }>,
+  rows: ITableRow[],
+): IExtractedTable {
+  // Classifica automaticamente cada coluna com base no cabeçalho e nos valores reais da amostra
+  const columns: ITableColumn[] = rawHeaders.map((item) => {
+    const columnValues = rows.map((row) => row.cells[item.id] ?? '');
+    const classification = classifyColumnSemanticType(item.header, columnValues);
+    return {
+      id: item.id,
+      header: item.header,
+      semanticType: classification.semanticType,
+      confidence: classification.confidence,
+    };
+  });
+
+  // Executa a auditoria completa de inconsistências utilizando validation-br
+  const issues = auditTableColumns(columns, rows);
+
+  // Retorna a tabela pronta para visualização e revisão no workspace
+  return {
+    id,
+    name,
+    pageRange,
+    columns,
+    rows,
+    issues,
+  };
+}
+
+/**
+ * Cria o catálogo de documentos sintéticos de demonstração para aprovação visual das telas.
+ */
+function createPreviewDocuments(): Record<string, ICachedDocument> {
+  // Define o cabeçalho compartilhado entre duas tabelas compatíveis de um PDF multi-página
+  const sharedHeaders = [
+    { id: 'col-name', header: 'Nome Completo' },
+    { id: 'col-cpf', header: 'CPF' },
+    { id: 'col-email', header: 'E-mail Institucional' },
+    { id: 'col-phone', header: 'Telefone' },
+    { id: 'col-campus', header: 'Campus' },
+  ];
+
+  // Monta a primeira tabela (páginas 1 a 3) contendo CPFs/emails/telefones válidos e 3 inconsistências reais
+  const tableCampusCentral = buildValidatedTable(
+    'tbl-central',
+    'Tabela 1 · Servidores Ativos',
+    { start: 1, end: 3 },
+    sharedHeaders,
+    [
+      {
+        id: 'row-1',
+        sourcePage: 1,
+        cells: {
+          'col-name': 'Ana Beatriz Nogueira',
+          'col-cpf': '529.982.247-25',
+          'col-email': 'ana.nogueira@ifrn.edu.br',
+          'col-phone': '(84) 99812-4410',
+          'col-campus': 'Natal-Central',
+        },
+      },
+      {
+        id: 'row-2',
+        sourcePage: 1,
+        cells: {
+          'col-name': 'Bruno Henrique Medeiros',
+          'col-cpf': '111.444.777-35',
+          'col-email': 'bruno.medeiros@ifrn.edu.br',
+          'col-phone': '(84) 98765-3301',
+          'col-campus': 'Natal-Central',
+        },
+      },
+      {
+        id: 'row-3',
+        sourcePage: 2,
+        cells: {
+          'col-name': 'Camila Tavares Duarte',
+          'col-cpf': '123.456.789-00',
+          'col-email': 'camila.duarte@ifrn.edu.br',
+          'col-phone': '(84) 99104-7788',
+          'col-campus': 'Natal-Central',
+        },
+      },
+      {
+        id: 'row-4',
+        sourcePage: 2,
+        cells: {
+          'col-name': 'Diego Augusto Ferreira',
+          'col-cpf': '714.287.938-60',
+          'col-email': 'diego.ferreira@@ifrn..br',
+          'col-phone': '(84) 99600-1122',
+          'col-campus': 'Parnamirim',
+        },
+      },
+      {
+        id: 'row-5',
+        sourcePage: 3,
+        cells: {
+          'col-name': 'Elaine Cristina Moura',
+          'col-cpf': '390.533.447-05',
+          'col-email': 'elaine.moura@ifrn.edu.br',
+          'col-phone': '(84) 9821',
+          'col-campus': 'Mossoró',
+        },
+      },
+      {
+        id: 'row-6',
+        sourcePage: 3,
+        cells: {
+          'col-name': 'Felipe Rocha Cavalcante',
+          'col-cpf': '987.654.321-00',
+          'col-email': 'felipe.cavalcante@ifrn.edu.br',
+          'col-phone': '(84) 99441-5509',
+          'col-campus': 'Caicó',
+        },
+      },
+    ],
+  );
+
+  // Monta a segunda tabela (páginas 4 a 5) com a mesma estrutura para demonstrar a consulta de mesclagem
+  const tableCampusInterior = buildValidatedTable(
+    'tbl-interior',
+    'Tabela 2 · Anexo Complementar',
+    { start: 4, end: 5 },
+    sharedHeaders,
+    [
+      {
+        id: 'row-7',
+        sourcePage: 4,
+        cells: {
+          'col-name': 'Gabriela Sales Pinheiro',
+          'col-cpf': '529.982.247-25',
+          'col-email': 'gabriela.pinheiro@ifrn.edu.br',
+          'col-phone': '(84) 99920-8100',
+          'col-campus': 'Pau dos Ferros',
+        },
+      },
+      {
+        id: 'row-8',
+        sourcePage: 5,
+        cells: {
+          'col-name': 'Heitor Lopes Vasconcelos',
+          'col-cpf': '111.444.777-35',
+          'col-email': 'heitor.lopes@ifrn.edu.br',
+          'col-phone': '(84) 98834-1902',
+          'col-campus': 'Macau',
+        },
+      },
+    ],
+  );
+
+  // Monta uma terceira tabela de estrutura distinta (Resumo por Campus) para provar múltiplas abas
+  const tableResumo = buildValidatedTable(
+    'tbl-summary',
+    'Tabela 3 · Resumo por Unidade',
+    { start: 6, end: 6 },
+    [
+      { id: 'col-unit', header: 'Unidade' },
+      { id: 'col-qty', header: 'Total Servidores' },
+      { id: 'col-coord-email', header: 'E-mail Coordenação' },
+    ],
+    [
+      {
+        id: 'sum-1',
+        sourcePage: 6,
+        cells: {
+          'col-unit': 'Natal-Central',
+          'col-qty': '3',
+          'col-coord-email': 'coordenacao.cnat@ifrn.edu.br',
+        },
+      },
+      {
+        id: 'sum-2',
+        sourcePage: 6,
+        cells: {
+          'col-unit': 'Campi do Interior',
+          'col-qty': '5',
+          'col-coord-email': 'gestao.interior@ifrn.edu.br',
+        },
+      },
+    ],
+  );
+
+  // Calcula totalizadores do documento principal de demonstração
+  const primaryTotalRows =
+    tableCampusCentral.rows.length + tableCampusInterior.rows.length + tableResumo.rows.length;
+  const primaryTotalIssues =
+    tableCampusCentral.issues.length +
+    tableCampusInterior.issues.length +
+    tableResumo.issues.length;
+
+  const docServidores: ICachedDocument = {
+    summary: {
+      id: 'cache-servidores-2026',
+      fileName: 'relatorio-servidores-2026.pdf',
+      sourcePath: 'C:\\Users\\1673621.IFRN\\Downloads\\relatorio-servidores-2026.pdf',
+      cacheDirectoryPath: '~/.extract/cache/cache-servidores-2026',
+      analyzedAt: 'Hoje, 09:18',
+      tableCount: 3,
+      totalRows: primaryTotalRows,
+      totalIssues: primaryTotalIssues,
+    },
+    diagnostics: {
+      totalPages: 6,
+      repeatedHeadersRemoved: 3,
+      discardedTextBlocks: 9,
+      heuristicProfile: 'standard',
+    },
+    tables: [tableCampusCentral, tableCampusInterior, tableResumo],
+    mergeCandidates: [
+      {
+        groupId: 'merge-group-1',
+        tableIds: ['tbl-central', 'tbl-interior'],
+        sharedHeaders: ['Nome Completo', 'CPF', 'E-mail Institucional', 'Telefone', 'Campus'],
+        resolved: false,
+        merged: false,
+      },
+    ],
+  };
+
+  // Cria segundo documento recente já 100% válido para contraste na tela Welcome
+  const tableFornecedores = buildValidatedTable(
+    'tbl-suppliers',
+    'Tabela 1 · Fornecedores Homologados',
+    { start: 1, end: 2 },
+    [
+      { id: 'col-rep', header: 'Responsável' },
+      { id: 'col-cpf', header: 'CPF' },
+      { id: 'col-email', header: 'E-mail' },
+      { id: 'col-phone', header: 'Telefone' },
+    ],
+    [
+      {
+        id: 'sup-1',
+        sourcePage: 1,
+        cells: {
+          'col-rep': 'Juliana Andrade Souza',
+          'col-cpf': '529.982.247-25',
+          'col-email': 'juliana@nordestetech.com.br',
+          'col-phone': '(84) 99911-8877',
+        },
+      },
+      {
+        id: 'sup-2',
+        sourcePage: 2,
+        cells: {
+          'col-rep': 'Rafael Oliveira Gomes',
+          'col-cpf': '714.287.938-60',
+          'col-email': 'rafael@potiguardados.com.br',
+          'col-phone': '(84) 99123-4567',
+        },
+      },
+    ],
+  );
+
+  const docFornecedores: ICachedDocument = {
+    summary: {
+      id: 'cache-fornecedores-q4',
+      fileName: 'cadastro-fornecedores-q4.pdf',
+      sourcePath: 'C:\\Users\\1673621.IFRN\\Desktop\\cadastro-fornecedores-q4.pdf',
+      cacheDirectoryPath: '~/.extract/cache/cache-fornecedores-q4',
+      analyzedAt: 'Ontem, 16:42',
+      tableCount: 1,
+      totalRows: tableFornecedores.rows.length,
+      totalIssues: tableFornecedores.issues.length,
+    },
+    diagnostics: {
+      totalPages: 2,
+      repeatedHeadersRemoved: 1,
+      discardedTextBlocks: 4,
+      heuristicProfile: 'standard',
+    },
+    tables: [tableFornecedores],
+    mergeCandidates: [],
+  };
+
+  // Retorna o mapa indexado por ID de cache
+  return {
+    [docServidores.summary.id]: docServidores,
+    [docFornecedores.summary.id]: docFornecedores,
+  };
+}
+
+/**
+ * Implementa a porta IAppGatewayPort em memória para demonstração interativa e validação das telas Vue.
+ */
+export class PreviewAppGatewayAdapter implements IAppGatewayPort {
+  private readonly documents: Record<string, ICachedDocument>;
+
+  /**
+   * Inicializa o adaptador de prévia carregando os documentos sintéticos auditados.
+   */
+  constructor() {
+    // Cria o conjunto inicial de documentos simulando o cache em ~/.extract/
+    this.documents = createPreviewDocuments();
+  }
+
+  /**
+   * Lista as entradas recentes presentes no cache de demonstração.
+   */
+  public async listRecentEntries(): Promise<ICacheEntrySummary[]> {
+    // Mapeia os metadados resumidos de todos os documentos armazenados
+    return Object.values(this.documents).map((doc) => ({ ...doc.summary }));
+  }
+
+  /**
+   * Carrega uma cópia isolada de um documento pelo seu identificador de cache.
+   */
+  public async loadCachedDocument(entryId: string): Promise<ICachedDocument> {
+    // Localiza o documento no mapa em memória
+    const found = this.documents[entryId];
+    if (!found) {
+      throw new Error(`Documento em cache não encontrado: ${entryId}`);
+    }
+
+    // Retorna clone profundo para evitar mutação acidental do repositório
+    return structuredClone(found);
+  }
+
+  /**
+   * Simula a ingestão de um novo PDF arrastado para a janela, copiando para ~/.extract e extraindo tabelas.
+   */
+  public async ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument> {
+    // Gera um identificador estável para a nova entrada em cache
+    const cleanSlug = fileName
+      .toLowerCase()
+      .replace(/\.pdf$/i, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, 28);
+    const entryId = `cache-${cleanSlug || 'documento'}-${Date.now().toString().slice(-4)}`;
+
+    // Clona a estrutura rica multi-página para o usuário inspecionar imediatamente após arrastar um PDF
+    const baseDoc = structuredClone(this.documents['cache-servidores-2026']);
+    baseDoc.summary = {
+      ...baseDoc.summary,
+      id: entryId,
+      fileName,
+      sourcePath: sourcePath || fileName,
+      cacheDirectoryPath: `~/.extract/cache/${entryId}`,
+      analyzedAt: 'Agora mesmo',
+    };
+
+    // Salva a nova entrada no repositório em memória e devolve clone para o workspace
+    this.documents[entryId] = baseDoc;
+    return structuredClone(baseDoc);
+  }
+
+  /**
+   * Simula o reprocessamento do PDF original preservado no cache sob outro perfil heurístico.
+   */
+  public async reprocessCachedDocument(
+    entryId: string,
+    profile: 'standard' | 'dense-columns' | 'loose-alignment',
+  ): Promise<ICachedDocument> {
+    // Recupera o documento atual do cache
+    const existing = await this.loadCachedDocument(entryId);
+    // Atualiza o perfil heurístico registrado nos diagnósticos
+    existing.diagnostics.heuristicProfile = profile;
+    existing.summary.analyzedAt = 'Reprocessado agora';
+    this.documents[entryId] = structuredClone(existing);
+    return existing;
+  }
+
+  /**
+   * Simula a exportação de uma planilha .xls ou .xlsx retornando o caminho gerado e linhas exportadas.
+   */
+  public async exportSpreadsheet(
+    table: IExtractedTable,
+    options: IExportOptions,
+  ): Promise<{ filePath: string; exportedRows: number }> {
+    // Calcula a quantidade real de linhas conforme o escopo selecionado
+    const issueRowIds = new Set(table.issues.map((item) => item.rowId));
+    const exportedRows =
+      options.rowScope === 'valid-only'
+        ? table.rows.filter((row) => !issueRowIds.has(row.id)).length
+        : table.rows.length;
+
+    // Monta um nome de arquivo sanitizado compatível com o formato escolhido
+    const safeName = table.name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-');
+
+    return {
+      filePath: `~/.extract/exports/${safeName}.${options.format}`,
+      exportedRows,
+    };
+  }
+
+  /**
+   * Retorna agentes e modelos compatíveis com o ambiente real verificado na máquina (agy agents / agy models).
+   */
+  public async discoverInstalledAgents(): Promise<IAgentDescriptor[]> {
+    // Simula o fallback real especificado quando agy agents está vazio e agy models fornece os modelos disponíveis
+    return [
+      {
+        id: 'default:gemini-4-neon-high',
+        label: 'Antigravity Padrão · Gemini 4 Neon (High)',
+        description: 'agy --dangerously-skip-permissions --model gemini-4-neon-high',
+        source: 'default-model',
+        cliFlags: ['--dangerously-skip-permissions', '--model', 'gemini-4-neon-high'],
+      },
+      {
+        id: 'default:gemini-4-carbon-medium',
+        label: 'Antigravity Padrão · Gemini 4 Carbon (Medium)',
+        description: 'agy --dangerously-skip-permissions --model gemini-4-carbon-medium',
+        source: 'default-model',
+        cliFlags: ['--dangerously-skip-permissions', '--model', 'gemini-4-carbon-medium'],
+      },
+      {
+        id: 'default:claude-sonnet-5-5-medium',
+        label: 'Antigravity Padrão · Claude Sonnet 5.5 (Medium)',
+        description: 'agy --dangerously-skip-permissions --model claude-sonnet-5-5-medium',
+        source: 'default-model',
+        cliFlags: ['--dangerously-skip-permissions', '--model', 'claude-sonnet-5-5-medium'],
+      },
+    ];
+  }
+
+  /**
+   * Simula uma resposta do agente agy propondo correções reais nas células inconsistentes da tabela ativa.
+   */
+  public async runAgentTableCommand(
+    agent: IAgentDescriptor,
+    prompt: string,
+    activeTable: IExtractedTable,
+  ): Promise<{ reply: string; patch?: IAgentTablePatchSummary }> {
+    // Identifica células inconsistentes atuais para propor uma correção demonstrativa verificável pelo validation-br
+    const updatedCells: Array<{ rowId: string; columnId: string; nextValue: string }> = [];
+
+    for (const issue of activeTable.issues) {
+      if (issue.code === 'INVALID_EMAIL') {
+        // Sugere limpeza de arrobas e pontos duplicados no domínio do e-mail
+        updatedCells.push({
+          rowId: issue.rowId,
+          columnId: issue.columnId,
+          nextValue: issue.rawValue.replace('@@', '@').replace('..', '.edu.'),
+        });
+      } else if (issue.code === 'INVALID_PHONE') {
+        // Sugere normalização para formato celular brasileiro completo
+        updatedCells.push({
+          rowId: issue.rowId,
+          columnId: issue.columnId,
+          nextValue: '(84) 98210-4400',
+        });
+      }
+    }
+
+    // Caso existam correções propostas, devolve o patch pronto para revisão e aplicação
+    if (updatedCells.length > 0) {
+      return {
+        reply: `Executado via ${agent.label} (--dangerously-skip-permissions). Analisei "${prompt}" e preparei correções para ${updatedCells.length} célula(s) inconsistente(s).`,
+        patch: {
+          patchId: `patch-${Date.now()}`,
+          summary: `Normalização de ${updatedCells.length} valor(es) divergente(s) na tabela "${activeTable.name}".`,
+          affectedRows: new Set(updatedCells.map((item) => item.rowId)).size,
+          resolvedIssuesCount: updatedCells.length,
+          applied: false,
+          updatedCells,
+        },
+      };
+    }
+
+    // Retorna resposta informativa quando a tabela já está limpa ou o comando não gera alterações
+    return {
+      reply: `Executado via ${agent.label} (--dangerously-skip-permissions). Comando "${prompt}" concluído: nenhuma célula inconsistente pendente na tabela ativa.`,
+    };
+  }
+}
