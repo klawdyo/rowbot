@@ -29,7 +29,6 @@ export class PdfjsReaderAdapter implements IPdfReaderPort {
     const loadingTask = getDocument({
       data: pdfBytes,
       useSystemFonts: true,
-      isEvalSupported: false,
       verbosity: 0,
     });
 
