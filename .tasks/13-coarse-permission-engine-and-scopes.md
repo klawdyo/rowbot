@@ -1,6 +1,6 @@
 # T13 — Motor de Permissões Cruas (Uma Vez / Projeto / Máquina)
 
-- **Status**: Parcial — motor e persistência entregues; cartão de aprovação não ligado ao fluxo
+- **Status**: Parcial — extrator endurecido (`$(...)`, crases, `%VAR%`, `$env:`, `isSensitiveShellKey`); aguarda loop T12 para disparar cartão no chat
 - **Dependências**: `T11`, `T12`
 - **Especificações**: `.specs/07-antigravity-agent-chat.md`, `.specs/09-agent-tools-permissions-and-help.md`
 

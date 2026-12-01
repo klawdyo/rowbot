@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { HomeDirectoryProjectAdapter } from '../../projects/adapters/home-directory-project.adapter';
 import { HomeDirectoryPermissionAdapter } from '../adapters/home-directory-permission.adapter';
 import { PermissionPolicyService } from '../application/permission-policy.service';
-import { extractBasePermissionKeys, extractShellPermissionKeys } from '../domain/permission-key.extractor';
+import {
+  extractBasePermissionKeys,
+  extractShellPermissionKeys,
+  isSensitiveShellKey,
+} from '../domain/permission-key.extractor';
 
 describe('PermissionPolicyService & Coarse Permission Keys (T13)', () => {
   const tempDirs: string[] = [];
@@ -33,6 +37,17 @@ describe('PermissionPolicyService & Coarse Permission Keys (T13)', () => {
     expect(extractBasePermissionKeys('fs.list_directory', { directoryPath: 'C:\\Temp' })).toEqual([
       'fs.list_directory',
     ]);
+  });
+
+  it('decomposes command substitutions ($(...), backticks, %VAR%, $env:) and flags sensitive root commands (Q03)', () => {
+    expect(extractShellPermissionKeys('ls $(rm -rf x)')).toEqual(['shell:ls', 'shell:rm']);
+    expect(extractShellPermissionKeys('echo `whoami`')).toEqual(['shell:echo', 'shell:whoami']);
+    expect(extractShellPermissionKeys('%COMSPEC% /c dir')).toContain('shell:env-expansion');
+    expect(extractShellPermissionKeys('$env:ComSpec /c dir')).toContain('shell:env-expansion');
+
+    expect(isSensitiveShellKey('shell:powershell')).toBe(true);
+    expect(isSensitiveShellKey('shell:rm')).toBe(true);
+    expect(isSensitiveShellKey('shell:ls')).toBe(false);
   });
 
   it('persists machine and project scopes in ~/.extract/ and consumes once-only grants immediately', async () => {
