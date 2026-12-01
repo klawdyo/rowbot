@@ -15,6 +15,7 @@ import type {
   ITableColumn,
   ITableRow,
 } from '../../features/pdf-extraction/domain/extracted-table.interface';
+import type { IProjectPdfFileRecord } from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 import type { IAppGatewayPort } from '../ports/app-gateway.port.interface';
 
@@ -377,6 +378,45 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
     // Salva a nova entrada no repositório em memória e devolve clone para o workspace
     this.documents[entryId] = baseDoc;
     return structuredClone(baseDoc);
+  }
+
+  /**
+   * Simula a anexação de um PDF adicional ao projeto ativo no modo de prévia web.
+   */
+  public async addPdfToProject(
+    projectId: string,
+    _projectName: string,
+    fileName: string,
+    sourcePath: string,
+  ): Promise<{ projectId: string; addedFile: IProjectPdfFileRecord }> {
+    // Reutiliza a estrutura validada de fornecedores como arquivo secundário de demonstração
+    const templateDoc = structuredClone(this.documents['cache-fornecedores-q4']);
+    const resolvedProjectId = projectId || `proj-${Date.now().toString().slice(-4)}`;
+    const fileId = `file-${Date.now().toString().slice(-5)}`;
+    const stampedTables = templateDoc.tables.map((tbl, idx) => ({
+      ...tbl,
+      id: `${fileId}-tbl-${idx + 1}`,
+      name: `${fileName.replace(/\.pdf$/i, '')} · Tabela ${idx + 1}`,
+    }));
+
+    // Monta o registro do arquivo PDF anexado ao projeto
+    const addedFile: IProjectPdfFileRecord = {
+      summary: {
+        fileId,
+        fileName,
+        sourcePath: sourcePath || fileName,
+        cachedPdfPath: `~/.extract/projects/${resolvedProjectId}/files/${fileId}/original.pdf`,
+        addedAt: new Date().toISOString(),
+        tableCount: stampedTables.length,
+        totalRows: stampedTables.reduce((acc, tbl) => acc + tbl.rows.length, 0),
+        totalIssues: stampedTables.reduce((acc, tbl) => acc + tbl.issues.length, 0),
+      },
+      diagnostics: templateDoc.diagnostics,
+      tables: stampedTables,
+      mergeCandidates: [],
+    };
+
+    return { projectId: resolvedProjectId, addedFile };
   }
 
   /**

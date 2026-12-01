@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import {
   AlertCircle,
   CheckCircle2,
+  FilePlus2,
+  FileText,
   FolderOpen,
   Layers,
   Table2,
@@ -10,6 +13,7 @@ import {
 import { useWorkspaceStore } from '../store/use-workspace-store';
 
 const workspaceStore = useWorkspaceStore();
+const addPdfInputRef = ref<HTMLInputElement | null>(null);
 
 /**
  * Traduz o identificador do perfil heurístico de extração para rótulo legível em português.
@@ -42,6 +46,38 @@ function handleSelectTable(tableId: string): void {
 function isTableTabOpen(tableId: string): boolean {
   // Consulta a lista computada de abas abertas para sinalização sutil na sidebar
   return workspaceStore.openTablesForActiveDoc.some((tbl) => tbl.id === tableId);
+}
+
+/**
+ * Abre o seletor nativo (ou input web) para anexar mais um arquivo PDF dentro do projeto ativo.
+ */
+async function handleAddPdfToProject(): Promise<void> {
+  // No Electron utiliza diálogo nativo de seleção de arquivo PDF
+  if (window.extractApi) {
+    const pickedPath = await window.extractApi.pickPdfFile();
+    if (!pickedPath) {
+      return;
+    }
+    const baseName = pickedPath.split(/[\\/]/).pop() ?? pickedPath;
+    await workspaceStore.addPdfToActiveProject(baseName, pickedPath);
+    return;
+  }
+
+  // No preview web aciona o input oculto de arquivo PDF
+  addPdfInputRef.value?.click();
+}
+
+/**
+ * Processa o arquivo escolhido no input web para anexá-lo ao projeto multi-PDF ativo.
+ */
+async function handleHiddenPdfInputChange(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) {
+    return;
+  }
+  await workspaceStore.addPdfToActiveProject(file.name, file.name);
+  input.value = '';
 }
 </script>
 
@@ -76,6 +112,62 @@ function isTableTabOpen(tableId: string): boolean {
     </div>
 
     <div class="sidebar-scroll">
+      <!-- Arquivos PDF vinculados a este projeto multi-arquivo -->
+      <section class="sidebar-section">
+        <div class="sidebar-section-header">
+          <h2 class="sidebar-section-heading">
+            <FileText :size="13" :stroke-width="1.75" />
+            <span>Arquivos PDF ({{ workspaceStore.activeProjectFiles.length }})</span>
+          </h2>
+          <button
+            type="button"
+            class="add-pdf-link"
+            title="Adicionar outro arquivo PDF a este projeto"
+            @click="handleAddPdfToProject"
+          >
+            <FilePlus2 :size="12" :stroke-width="1.8" />
+            <span>Adicionar</span>
+          </button>
+        </div>
+
+        <input
+          ref="addPdfInputRef"
+          type="file"
+          accept=".pdf,application/pdf"
+          class="hidden-file-input"
+          @change="handleHiddenPdfInputChange"
+        />
+
+        <ul class="sidebar-list">
+          <li v-for="fileItem in workspaceStore.activeProjectFiles" :key="fileItem.summary.fileId">
+            <button
+              type="button"
+              class="sidebar-item"
+              :class="{
+                'is-active':
+                  workspaceStore.activeTable &&
+                  fileItem.tableIds.includes(workspaceStore.activeTable.id),
+              }"
+              @click="workspaceStore.focusProjectFile(fileItem.summary.fileId)"
+            >
+              <span
+                class="status-dot"
+                :class="fileItem.summary.totalIssues > 0 ? 'dot-error' : 'dot-ok'"
+              />
+              <FileText :size="13" :stroke-width="1.75" class="item-icon" />
+              <div class="table-item-text">
+                <span class="item-label" :title="fileItem.summary.fileName">
+                  {{ fileItem.summary.fileName }}
+                </span>
+                <span class="item-sublabel tabular-nums">
+                  {{ fileItem.tableIds.length }} tabela(s)
+                </span>
+              </div>
+            </button>
+          </li>
+        </ul>
+      </section>
+
       <!-- Nível 2: Tabelas pertencentes exclusivamente ao projeto ativo -->
       <section class="sidebar-section">
         <div class="sidebar-section-header">
@@ -296,6 +388,29 @@ function isTableTabOpen(tableId: string): boolean {
 
 .reopen-link:hover {
   text-decoration: underline;
+}
+
+.add-pdf-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background-color: var(--bg-editor);
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent-text);
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.add-pdf-link:hover {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--accent-primary);
+}
+
+.hidden-file-input {
+  display: none;
 }
 
 .sidebar-list {

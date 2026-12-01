@@ -8,6 +8,7 @@ import type {
   ICachedDocument,
 } from '../../features/cache-storage/domain/cache-entry.interface';
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
+import type { IProjectPdfFileRecord } from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 import type { IAppGatewayPort } from '../ports/app-gateway.port.interface';
 
@@ -59,6 +60,24 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
       throw new Error('Caminho do arquivo PDF não informado.');
     }
     return this.bridge.ingestPdfPath(targetPath);
+  }
+
+  /**
+   * Adiciona um PDF adicional a um projeto multi-arquivo persistido em ~/.extract/projects/.
+   */
+  public async addPdfToProject(
+    projectId: string,
+    projectName: string,
+    fileName: string,
+    sourcePath: string,
+  ): Promise<{ projectId: string; addedFile: IProjectPdfFileRecord }> {
+    // Resolve caminho nativo do PDF e delega persistência multi-PDF ao Main Process
+    const targetPath = sourcePath || fileName;
+    const result = await this.bridge.addPdfFileToProject(projectId, projectName, targetPath);
+    return {
+      projectId: result.project.summary.projectId,
+      addedFile: result.addedFile,
+    };
   }
 
   /**

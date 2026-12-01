@@ -8,6 +8,7 @@ import { PdfjsReaderAdapter } from '../../features/pdf-extraction/adapters/pdfjs
 import { ExtractPdfTablesUseCase } from '../../features/pdf-extraction/application/extract-pdf-tables.use-case';
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
 import type { HeuristicProfile } from '../../features/pdf-extraction/domain/pdf-token.interface';
+import { HomeDirectoryProjectAdapter } from '../../features/projects/adapters/home-directory-project.adapter';
 import type {
   BrandAccentPalette,
   ThemeMode,
@@ -82,9 +83,10 @@ function applyWindowChrome(
  * Registra todos os handlers IPC do Electron conectando o renderer aos casos de uso hexagonais reais.
  */
 function registerExtractIpcHandlers(): void {
-  // Instancia os adaptadores reais (pdfjs-dist, cache em ~/.extract, ExcelJS e CLI agy) no Composition Root
+  // Instancia os adaptadores reais (pdfjs-dist, cache e projetos em ~/.extract, ExcelJS e CLI agy) no Composition Root
   const pdfExtractUseCase = new ExtractPdfTablesUseCase(new PdfjsReaderAdapter());
   const cacheRepository = new HomeDirectoryCacheAdapter();
+  const projectRepository = new HomeDirectoryProjectAdapter();
   const xlsxExportUseCase = new ExportTableSpreadsheetUseCase(new ExcelJsWriterAdapter());
   const agentRunner = new AgyCliRunnerAdapter();
 
@@ -131,6 +133,35 @@ function registerExtractIpcHandlers(): void {
     const extraction = await pdfExtractUseCase.executeFromPath(filePath, 'standard');
     return cacheRepository.saveExtractionFromPdfPath(filePath, extraction);
   });
+
+  // Lista projetos multi-PDF persistidos em ~/.extract/projects-index.json
+  ipcMain.handle('extract:list-projects', async () => {
+    return projectRepository.listProjects();
+  });
+
+  // Cria um novo projeto multi-PDF vazio em ~/.extract/projects/
+  ipcMain.handle('extract:create-project', async (_event, name: string) => {
+    return projectRepository.createProject(name);
+  });
+
+  // Carrega um projeto multi-PDF completo do disco
+  ipcMain.handle('extract:load-project', async (_event, projectId: string) => {
+    return projectRepository.loadProject(projectId);
+  });
+
+  // Extrai um PDF adicional e anexa ao projeto multi-arquivo (criando o projeto caso ainda seja legado)
+  ipcMain.handle(
+    'extract:add-pdf-to-project',
+    async (_event, projectId: string, projectName: string, filePath: string) => {
+      let resolvedProjectId = projectId;
+      if (!resolvedProjectId) {
+        const created = await projectRepository.createProject(projectName || path.basename(filePath));
+        resolvedProjectId = created.summary.projectId;
+      }
+      const extraction = await pdfExtractUseCase.executeFromPath(filePath, 'standard');
+      return projectRepository.addPdfFileToProject(resolvedProjectId, filePath, extraction);
+    },
+  );
 
   // Reprocessa o original.pdf guardado no cache aplicando outro perfil heurístico
   ipcMain.handle(

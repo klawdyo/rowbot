@@ -8,6 +8,7 @@ import type {
 import { applyDeterministicFormatToColumn } from '../../data-validation/domain/deterministic-column-formatter.service';
 import { auditTableColumns } from '../../data-validation/domain/validation-br.service';
 import type {
+  IAttachedProjectFile,
   ICacheEntrySummary,
   ICachedDocument,
 } from '../../cache-storage/domain/cache-entry.interface';
@@ -52,6 +53,33 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
       return null;
     }
     return openDocuments.value.find((doc) => doc.summary.id === activeDocumentId.value) ?? null;
+  });
+
+  // Lista de arquivos PDF pertencentes ao projeto ativo (compatível com projetos de 1 ou vários PDFs)
+  const activeProjectFiles = computed<IAttachedProjectFile[]>(() => {
+    const doc = activeDocument.value;
+    if (!doc) {
+      return [];
+    }
+    if (doc.attachedFiles && doc.attachedFiles.length > 0) {
+      return doc.attachedFiles;
+    }
+    return [
+      {
+        summary: {
+          fileId: doc.summary.id,
+          fileName: doc.summary.fileName,
+          sourcePath: doc.summary.sourcePath,
+          cachedPdfPath: doc.summary.cacheDirectoryPath,
+          addedAt: doc.summary.analyzedAt,
+          tableCount: doc.tables.length,
+          totalRows: doc.summary.totalRows,
+          totalIssues: doc.summary.totalIssues,
+        },
+        diagnostics: doc.diagnostics,
+        tableIds: doc.tables.map((tbl) => tbl.id),
+      },
+    ];
   });
 
   // Lista de tabelas atualmente abertas como abas no nível 2 do projeto ativo
@@ -220,6 +248,95 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     } finally {
       isBusy.value = false;
     }
+  }
+
+  /**
+   * Anexa um arquivo PDF adicional dentro do projeto ativo sem perder as tabelas dos PDFs anteriores.
+   */
+  async function addPdfToActiveProject(fileName: string, sourcePath = ''): Promise<void> {
+    const doc = activeDocument.value;
+    if (!doc) {
+      await ingestPdfFile(fileName, sourcePath);
+      return;
+    }
+
+    isBusy.value = true;
+    try {
+      // Garante que o arquivo original do projeto esteja registrado na lista attachedFiles
+      if (!doc.attachedFiles || doc.attachedFiles.length === 0) {
+        doc.attachedFiles = [
+          {
+            summary: {
+              fileId: doc.summary.id,
+              fileName: doc.summary.fileName,
+              sourcePath: doc.summary.sourcePath,
+              cachedPdfPath: doc.summary.cacheDirectoryPath,
+              addedAt: doc.summary.analyzedAt,
+              tableCount: doc.tables.length,
+              totalRows: doc.summary.totalRows,
+              totalIssues: doc.summary.totalIssues,
+            },
+            diagnostics: doc.diagnostics,
+            tableIds: doc.tables.map((tbl) => tbl.id),
+          },
+        ];
+      }
+
+      // Extrai e persiste o novo PDF dentro de ~/.extract/projects/
+      const result = await getAppGateway().addPdfToProject(
+        doc.projectId ?? '',
+        doc.summary.fileName.replace(/\.pdf$/i, ''),
+        fileName,
+        sourcePath,
+      );
+      doc.projectId = result.projectId;
+
+      // Gera IDs únicos para evitar colisões entre tabelas de PDFs diferentes do mesmo projeto
+      const filePrefix = result.addedFile.summary.fileId;
+      const stampedTables = result.addedFile.tables.map((tbl, idx) => ({
+        ...tbl,
+        id: tbl.id.startsWith(filePrefix) ? tbl.id : `${filePrefix}-${tbl.id}-${idx + 1}`,
+        name: tbl.name.includes(fileName.replace(/\.pdf$/i, ''))
+          ? tbl.name
+          : `${fileName.replace(/\.pdf$/i, '')} · ${tbl.name}`,
+      }));
+
+      // Anexa tabelas e metadados do arquivo ao projeto ativo
+      doc.tables = [...doc.tables, ...stampedTables];
+      doc.attachedFiles.push({
+        summary: {
+          ...result.addedFile.summary,
+          tableCount: stampedTables.length,
+        },
+        diagnostics: result.addedFile.diagnostics,
+        tableIds: stampedTables.map((tbl) => tbl.id),
+      });
+
+      // Abre as novas abas de tabela e foca a primeira tabela do PDF recém-adicionado
+      const docId = doc.summary.id;
+      const existingOpen = openTableIdsByDoc.value[docId] ?? [];
+      openTableIdsByDoc.value[docId] = [...existingOpen, ...stampedTables.map((tbl) => tbl.id)];
+      if (stampedTables[0]) {
+        activeTableIdByDoc.value[docId] = stampedTables[0].id;
+      }
+
+      syncDocumentSummaryCounts();
+      persistActiveDocument();
+      statusBanner.value = `PDF "${fileName}" adicionado ao projeto (${stampedTables.length} tabela(s) extraída(s)).`;
+    } finally {
+      isBusy.value = false;
+    }
+  }
+
+  /**
+   * Foca a primeira tabela pertencente a um arquivo PDF específico listado na sidebar do projeto.
+   */
+  function focusProjectFile(fileId: string): void {
+    const fileEntry = activeProjectFiles.value.find((file) => file.summary.fileId === fileId);
+    if (!fileEntry || fileEntry.tableIds.length === 0) {
+      return;
+    }
+    selectTable(fileEntry.tableIds[0]);
   }
 
   /**
@@ -544,6 +661,7 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     sidebarVisible,
     recentEntries,
     activeDocument,
+    activeProjectFiles,
     openTablesForActiveDoc,
     activeTableId,
     activeTable,
@@ -558,6 +676,8 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     loadRecentEntries,
     openCachedDocument,
     ingestPdfFile,
+    addPdfToActiveProject,
+    focusProjectFile,
     reprocessActiveDocument,
     activateProjectTab,
     closeProjectTab,

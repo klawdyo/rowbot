@@ -32,6 +32,18 @@ function exposeExtractBridge(): void {
     ingestPdfPath(filePath: string) {
       return ipcRenderer.invoke('extract:ingest-pdf', filePath);
     },
+    listProjects() {
+      return ipcRenderer.invoke('extract:list-projects');
+    },
+    createProject(name: string) {
+      return ipcRenderer.invoke('extract:create-project', name);
+    },
+    loadProject(projectId: string) {
+      return ipcRenderer.invoke('extract:load-project', projectId);
+    },
+    addPdfFileToProject(projectId: string, projectName: string, filePath: string) {
+      return ipcRenderer.invoke('extract:add-pdf-to-project', projectId, projectName, filePath);
+    },
     reprocessCachedDocument(entryId: string, profile: HeuristicProfile) {
       return ipcRenderer.invoke('extract:reprocess-cached', entryId, profile);
     },

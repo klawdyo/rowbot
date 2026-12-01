@@ -7,6 +7,7 @@ import type {
   ICachedDocument,
 } from '../../features/cache-storage/domain/cache-entry.interface';
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
+import type { IProjectPdfFileRecord } from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 
 /**
@@ -17,6 +18,12 @@ export interface IAppGatewayPort {
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
   ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument>;
+  addPdfToProject(
+    projectId: string,
+    projectName: string,
+    fileName: string,
+    sourcePath: string,
+  ): Promise<{ projectId: string; addedFile: IProjectPdfFileRecord }>;
   reprocessCachedDocument(
     entryId: string,
     profile: 'standard' | 'dense-columns' | 'loose-alignment',

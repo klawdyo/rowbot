@@ -12,6 +12,11 @@ import type {
 } from '../../features/cache-storage/domain/cache-entry.interface';
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
 import type { HeuristicProfile } from '../../features/pdf-extraction/domain/pdf-token.interface';
+import type {
+  IExtractProject,
+  IExtractProjectSummary,
+  IProjectPdfFileRecord,
+} from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 
 /**
@@ -25,6 +30,14 @@ export interface IExtractBridge {
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
   ingestPdfPath(filePath: string): Promise<ICachedDocument>;
+  listProjects(): Promise<IExtractProjectSummary[]>;
+  createProject(name: string): Promise<IExtractProject>;
+  loadProject(projectId: string): Promise<IExtractProject>;
+  addPdfFileToProject(
+    projectId: string,
+    projectName: string,
+    filePath: string,
+  ): Promise<{ project: IExtractProject; addedFile: IProjectPdfFileRecord }>;
   reprocessCachedDocument(
     entryId: string,
     profile: HeuristicProfile,

@@ -106,4 +106,17 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     expect(consentMsg?.consentRequest?.status).toBe('approved');
     expect(chatStore.messages.at(-1)?.patch).toBeDefined();
   });
+
+  it('attaches multiple PDF files to the active project preserving previous tables', async () => {
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    expect(workspaceStore.activeProjectFiles).toHaveLength(1);
+    const initialTablesCount = workspaceStore.activeDocument?.tables.length ?? 0;
+
+    // Anexa um segundo PDF ao projeto ativo e confirma preservação das tabelas anteriores
+    await workspaceStore.addPdfToActiveProject('anexo-folha-2026.pdf', 'C:\\temp\\anexo-folha-2026.pdf');
+    expect(workspaceStore.activeProjectFiles).toHaveLength(2);
+    expect(workspaceStore.activeDocument?.tables.length).toBeGreaterThan(initialTablesCount);
+    expect(workspaceStore.activeTable?.name).toContain('anexo-folha-2026');
+  });
 });
