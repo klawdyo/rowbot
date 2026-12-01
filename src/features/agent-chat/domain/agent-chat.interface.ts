@@ -15,6 +15,29 @@ export interface IAgentDescriptor {
 }
 
 /**
+ * Descreve uma etapa exibida na cadeia de execução / pensamento do modelo no chat.
+ */
+export interface IChatExecutionStep {
+  id: string;
+  label: string;
+  status: 'done' | 'running' | 'blocked' | 'canceled';
+  scope: 'local' | 'cloud';
+}
+
+/**
+ * Descreve uma solicitação explícita de consentimento antes de enviar dados sensíveis à nuvem do modelo.
+ */
+export interface ICloudConsentRequest {
+  requestId: string;
+  originalPrompt: string;
+  agentLabel: string;
+  tableName: string;
+  sensitiveColumns: string[];
+  rowCount: number;
+  status: 'pending' | 'approved' | 'canceled';
+}
+
+/**
  * Descreve um resumo de alteração proposta pelo agente na tabela ativa.
  */
 export interface IAgentTablePatchSummary {
@@ -27,12 +50,14 @@ export interface IAgentTablePatchSummary {
 }
 
 /**
- * Representa uma mensagem trocada no painel inferior de chat com o Antigravity CLI.
+ * Representa uma mensagem trocada no painel inferior de chat com diferenciação visual por papel.
  */
 export interface IChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: string;
+  steps?: IChatExecutionStep[];
+  consentRequest?: ICloudConsentRequest;
   patch?: IAgentTablePatchSummary;
 }

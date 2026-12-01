@@ -1,6 +1,10 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
+import type { ColumnFormatMode } from '../../data-validation/domain/column-format-mode.interface';
+import { matchDeterministicLocalTool } from '../../data-validation/domain/deterministic-column-formatter.service';
+import { formatSemanticLabel } from '../../data-validation/domain/validation-br.service';
 import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-table.interface';
+import { useWorkspaceStore } from '../../table-workspace/store/use-workspace-store';
 import type {
   IAgentDescriptor,
   IChatMessage,
@@ -8,12 +12,12 @@ import type {
 import { getAppGateway } from '../../../shared/adapters/app-gateway.registry';
 
 /**
- * Gerencia o painel inferior de chat conectado ao Antigravity CLI (agy --dangerously-skip-permissions).
+ * Gerencia o painel inferior de chat estilo Antigravity com ferramentas locais determinísticas e gate de privacidade.
  */
 export const useAgentChatStore = defineStore('agent-chat', () => {
-  // Painel visível na parte inferior; nenhum agente selecionado na inicialização (regra explícita)
+  // Painel inferior recolhível/redimensionável; nenhum agente selecionado na inicialização (regra pétrea)
   const panelExpanded = ref<boolean>(true);
-  const panelHeight = ref<number>(176);
+  const panelHeight = ref<number>(186);
   const selectedAgent = ref<IAgentDescriptor | null>(null);
   const availableAgents = ref<IAgentDescriptor[]>([]);
   const agentPickerOpen = ref<boolean>(false);
@@ -26,7 +30,6 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
    * Alterna entre expandir e recolher o painel inferior de chat.
    */
   function togglePanelExpanded(): void {
-    // Inverte a visibilidade expandida do painel inferior
     panelExpanded.value = !panelExpanded.value;
   }
 
@@ -34,21 +37,18 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
    * Atualiza a altura vertical do painel inferior respeitando limites confortáveis de leitura.
    */
   function setPanelHeight(heightPx: number): void {
-    // Restringe a altura entre 150px e 440px para preservar o espaço da grade
-    panelHeight.value = Math.max(150, Math.min(440, heightPx));
+    panelHeight.value = Math.max(150, Math.min(460, heightPx));
   }
 
   /**
    * Abre o seletor de agentes e consulta na máquina os agentes/modelos instalados via CLI agy.
    */
   async function openAndDiscoverAgents(): Promise<void> {
-    // Alterna fechamento caso o seletor já esteja aberto
     if (agentPickerOpen.value) {
       agentPickerOpen.value = false;
       return;
     }
 
-    // Abre o popover e inicia descoberta sob demanda dos agentes locais
     agentPickerOpen.value = true;
     isDiscoveringAgents.value = true;
     try {
@@ -59,18 +59,16 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
   }
 
   /**
-   * Seleciona um agente descoberto na máquina e registra a seleção no histórico do painel.
+   * Seleciona um agente descoberto na máquina e registra um aviso discreto de sistema no chat.
    */
   function selectAgent(agent: IAgentDescriptor): void {
-    // Define o agente ativo e fecha o seletor
     selectedAgent.value = agent;
     agentPickerOpen.value = false;
 
-    // Adiciona mensagem de sistema informando a ativação da sessão com a CLI agy
     messages.value.push({
       id: `sys-${Date.now()}`,
       role: 'system',
-      content: `Agente ativo: ${agent.label} (${agent.description}).`,
+      content: `Agente conectado: ${agent.label}`,
       timestamp: formatCurrentTime(),
     });
   }
@@ -79,24 +77,30 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
    * Fecha o menu suspenso de seleção de agente sem alterar o agente atual.
    */
   function closeAgentPicker(): void {
-    // Oculta o popover de agentes
     agentPickerOpen.value = false;
   }
 
   /**
-   * Envia uma instrução ao agente selecionado para propor ou executar alterações na tabela ativa.
+   * Envia um pedido no chat: executa ferramentas determinísticas localmente (sem nuvem) ou pede consentimento explícito.
    */
   async function sendPrompt(
     promptText: string,
     activeTable: IExtractedTable | null,
   ): Promise<void> {
-    // Valida existência de agente selecionado e texto não vazio
     const cleanPrompt = promptText.trim();
-    if (!selectedAgent.value || !cleanPrompt) {
+    if (!cleanPrompt) {
       return;
     }
 
-    // Registra a mensagem do usuário imediatamente no histórico
+    // Verifica se o pedido pode ser atendido por ferramenta determinística local (dispensa envio de dados à nuvem)
+    const localPlan = matchDeterministicLocalTool(cleanPrompt, activeTable);
+
+    // Se exigir nuvem mas nenhum agente estiver selecionado, orienta escolher um agente primeiro
+    if (!localPlan && !selectedAgent.value) {
+      return;
+    }
+
+    // Registra a mensagem do usuário alinhada à direita
     messages.value.push({
       id: `usr-${Date.now()}`,
       role: 'user',
@@ -105,35 +109,172 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
     });
     draftPrompt.value = '';
 
-    // Caso nenhuma tabela esteja aberta, responde orientando abrir um PDF primeiro
+    // Expande a altura do painel para garantir leitura sem cortes verticais
+    if (panelHeight.value < 236) {
+      panelHeight.value = 236;
+    }
+
     if (!activeTable) {
       messages.value.push({
         id: `ast-${Date.now()}`,
         role: 'assistant',
-        content: 'Arraste ou abra uma tabela de PDF primeiro para que eu possa editar as colunas e linhas solicitadas.',
+        content: 'Abra um projeto PDF e uma tabela antes de executar comandos de padronização ou edição.',
         timestamp: formatCurrentTime(),
       });
       return;
     }
 
-    // Expande ligeiramente a altura padrão quando há resposta com patch para evitar corte vertical
-    if (panelHeight.value < 216) {
-      panelHeight.value = 216;
+    // Caminho 1: Execução 100% determinística local (ZERO envio de dados pessoais para a nuvem)
+    if (localPlan) {
+      const workspaceStore = useWorkspaceStore();
+      const targetColumns = activeTable.columns.filter(
+        (col) => col.semanticType === localPlan.targetType,
+      );
+
+      let totalUpdated = 0;
+      let totalSkippedInvalid = 0;
+      const columnNames: string[] = [];
+
+      for (const col of targetColumns) {
+        const result = workspaceStore.formatColumnDeterministically(
+          col.id,
+          localPlan.mode as ColumnFormatMode,
+        );
+        if (result) {
+          totalUpdated += result.updatedRows;
+          totalSkippedInvalid += result.skippedInvalidRows;
+          columnNames.push(result.columnHeader);
+        }
+      }
+
+      const skippedDetail =
+        totalSkippedInvalid === 1
+          ? ' 1 célula inválida foi preservada intacta para sua conferência.'
+          : totalSkippedInvalid > 1
+            ? ` ${totalSkippedInvalid} células inválidas foram preservadas intactas para sua conferência.`
+            : '';
+
+      messages.value.push({
+        id: `ast-local-${Date.now()}`,
+        role: 'assistant',
+        timestamp: formatCurrentTime(),
+        steps: [
+          {
+            id: `st-1-${Date.now()}`,
+            label: `Intenção determinística detectada (${formatSemanticLabel(localPlan.targetType)})`,
+            status: 'done',
+            scope: 'local',
+          },
+          {
+            id: `st-2-${Date.now()}`,
+            label: `Ferramenta local: ${localPlan.toolName} · nenhum dado enviado à nuvem`,
+            status: 'done',
+            scope: 'local',
+          },
+          {
+            id: `st-3-${Date.now()}`,
+            label: 'Tabela revalidada e salva em working-state.json',
+            status: 'done',
+            scope: 'local',
+          },
+        ],
+        content: `Padronizei localmente a(s) coluna(s) ${columnNames.join(', ')}: ${totalUpdated} célula(s) atualizada(s).${skippedDetail}`,
+      });
+      return;
     }
 
-    // Executa o comando via porta IAppGatewayPort usando agy --dangerously-skip-permissions
+    // Caminho 2: Ação não determinística — exige consentimento explícito antes de enviar dados sensíveis à nuvem
+    const sensitiveColumns = activeTable.columns
+      .filter((col) => col.semanticType !== 'generic')
+      .map((col) => `${col.header} (${formatSemanticLabel(col.semanticType)})`);
+
+    // Expande a altura do painel para garantir visibilidade completa do cartão de consentimento sem corte
+    if (panelHeight.value < 272) {
+      panelHeight.value = 272;
+    }
+
+    const requestId = `consent-${Date.now()}`;
+    messages.value.push({
+      id: `ast-consent-${Date.now()}`,
+      role: 'assistant',
+      timestamp: formatCurrentTime(),
+      steps: [
+        {
+          id: `st-check-${Date.now()}`,
+          label: 'Pedido não coberto por ferramenta determinística local',
+          status: 'done',
+          scope: 'local',
+        },
+        {
+          id: `st-gate-${Date.now()}`,
+          label: 'Aguardando confirmação explícita antes de enviar células à nuvem do modelo',
+          status: 'blocked',
+          scope: 'cloud',
+        },
+      ],
+      content:
+        'Para analisar e corrigir valores corrompidos, será necessário enviar dados desta tabela para o modelo em nuvem. Deseja autorizar o envio?',
+      consentRequest: {
+        requestId,
+        originalPrompt: cleanPrompt,
+        agentLabel: selectedAgent.value!.label,
+        tableName: activeTable.name,
+        sensitiveColumns: sensitiveColumns.length > 0 ? sensitiveColumns : ['Dados textuais da tabela'],
+        rowCount: activeTable.rows.length,
+        status: 'pending',
+      },
+    });
+  }
+
+  /**
+   * Autoriza o envio à nuvem para uma solicitação pendente e executa o comando no agente selecionado.
+   */
+  async function approveCloudConsent(
+    requestId: string,
+    activeTable: IExtractedTable | null,
+  ): Promise<void> {
+    const consentMsg = messages.value.find((msg) => msg.consentRequest?.requestId === requestId);
+    if (!consentMsg?.consentRequest || !selectedAgent.value || !activeTable) {
+      return;
+    }
+
+    // Marca a autorização na mensagem original e atualiza o status da etapa de gate
+    consentMsg.consentRequest.status = 'approved';
+    if (consentMsg.steps) {
+      consentMsg.steps = consentMsg.steps.map((step) =>
+        step.status === 'blocked' ? { ...step, status: 'done', label: 'Envio à nuvem autorizado pelo usuário' } : step,
+      );
+    }
+
     isSending.value = true;
     try {
       const response = await getAppGateway().runAgentTableCommand(
         selectedAgent.value,
-        cleanPrompt,
+        consentMsg.consentRequest.originalPrompt,
         activeTable,
       );
+
       messages.value.push({
-        id: `ast-${Date.now()}`,
+        id: `ast-cloud-${Date.now()}`,
         role: 'assistant',
-        content: response.reply,
         timestamp: formatCurrentTime(),
+        steps: [
+          {
+            id: `st-c1-${Date.now()}`,
+            label: `Executado via ${selectedAgent.value.label} (--dangerously-skip-permissions)`,
+            status: 'done',
+            scope: 'cloud',
+          },
+          {
+            id: `st-c2-${Date.now()}`,
+            label: response.patch
+              ? `Patch gerado com ${response.patch.updatedCells.length} sugestão(ões) de correção`
+              : 'Análise concluída sem alterações pendentes',
+            status: 'done',
+            scope: 'cloud',
+          },
+        ],
+        content: response.reply,
         patch: response.patch,
       });
     } finally {
@@ -142,10 +283,29 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
   }
 
   /**
+   * Cancela uma solicitação de envio à nuvem garantindo que nenhum dado saia da máquina.
+   */
+  function cancelCloudConsent(requestId: string): void {
+    const consentMsg = messages.value.find((msg) => msg.consentRequest?.requestId === requestId);
+    if (!consentMsg?.consentRequest) {
+      return;
+    }
+
+    consentMsg.consentRequest.status = 'canceled';
+    if (consentMsg.steps) {
+      consentMsg.steps = consentMsg.steps.map((step) =>
+        step.status === 'blocked'
+          ? { ...step, status: 'canceled', label: 'Envio à nuvem cancelado — nenhum dado saiu da máquina' }
+          : step,
+      );
+    }
+    consentMsg.content = 'Pedido cancelado pelo usuário. Nenhum dado sensível foi enviado ao modelo.';
+  }
+
+  /**
    * Marca um patch do agente como aplicado após o usuário confirmar a atualização na tabela.
    */
   function markPatchApplied(patchId: string): void {
-    // Procura a mensagem correspondente ao patch e sinaliza que já foi aplicado
     const targetMessage = messages.value.find((msg) => msg.patch?.patchId === patchId);
     if (targetMessage?.patch) {
       targetMessage.patch.applied = true;
@@ -156,7 +316,6 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
    * Limpa o histórico de mensagens mantendo o agente atualmente selecionado.
    */
   function clearConversation(): void {
-    // Reinicia a lista de mensagens do painel inferior
     messages.value = [];
   }
 
@@ -176,6 +335,8 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
     selectAgent,
     closeAgentPicker,
     sendPrompt,
+    approveCloudConsent,
+    cancelCloudConsent,
     markPatchApplied,
     clearConversation,
   };
@@ -185,7 +346,6 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
  * Formata o horário atual no padrão HH:mm para exibição nos itens do chat.
  */
 function formatCurrentTime(): string {
-  // Captura hora e minuto locais com dois dígitos
   const now = new Date();
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }

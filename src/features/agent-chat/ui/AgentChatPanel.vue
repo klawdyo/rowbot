@@ -3,12 +3,17 @@ import { nextTick, ref, watch } from 'vue';
 import {
   Bot,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Cloud,
+  Lock,
   Send,
+  ShieldAlert,
   ShieldOff,
   Terminal,
   Trash2,
+  XCircle,
 } from '@lucide/vue';
 import type { IAgentTablePatchSummary } from '../domain/agent-chat.interface';
 import { useWorkspaceStore } from '../../table-workspace/store/use-workspace-store';
@@ -19,28 +24,20 @@ const workspaceStore = useWorkspaceStore();
 const messagesScrollRef = ref<HTMLDivElement | null>(null);
 
 /**
- * Rola automaticamente o contêiner de mensagens para exibir integralmente a resposta mais recente sem cortar o topo.
+ * Rola automaticamente o contêiner de mensagens para exibir integralmente a resposta ou cartão de confirmação mais recente.
  */
 async function scrollMessagesToBottom(): Promise<void> {
-  // Aguarda o Vue atualizar o DOM antes de ajustar a posição de rolagem
   await nextTick();
   const container = messagesScrollRef.value;
   if (!container) {
     return;
   }
 
-  // Localiza o último bloco de mensagem para evitar corte da primeira linha quando o bloco for alto
-  const lastMessageEl = container.querySelector('.chat-msg:last-of-type') as HTMLElement | null;
-  if (lastMessageEl && lastMessageEl.offsetHeight >= container.clientHeight - 12) {
-    container.scrollTop = Math.max(0, lastMessageEl.offsetTop - 6);
-    return;
-  }
-
-  // Posiciona o scroll no final do histórico de conversa quando a mensagem cabe com folga
+  // Posiciona o scroll no final do histórico para manter botões de ação (Confirmar/Aplicar) sempre visíveis
   container.scrollTop = container.scrollHeight;
 }
 
-// Observa novas mensagens ou reabertura do painel para manter o histórico rolado no fim
+// Observa novas mensagens ou expansão do painel para manter o turno mais recente visível
 watch(
   () => [chatStore.messages.length, chatStore.panelExpanded],
   () => {
@@ -49,21 +46,16 @@ watch(
 );
 
 /**
- * Envia o comando digitado pelo usuário ao agente agy selecionado.
+ * Envia o comando digitado pelo usuário ao chat (local determinístico ou via agente com consentimento).
  */
 async function handleSendPrompt(): Promise<void> {
-  // Encaminha o texto atual e a tabela ativa para a store do chat
   await chatStore.sendPrompt(chatStore.draftPrompt, workspaceStore.activeTable);
 }
 
 /**
- * Envia rapidamente uma sugestão de edição tabular pré-preenchida.
+ * Executa rapidamente um comando sugerido (determinístico local ou via nuvem).
  */
 async function handleQuickPrompt(promptText: string): Promise<void> {
-  // Executa a sugestão somente se um agente já estiver selecionado
-  if (!chatStore.selectedAgent) {
-    return;
-  }
   await chatStore.sendPrompt(promptText, workspaceStore.activeTable);
 }
 
@@ -71,7 +63,6 @@ async function handleQuickPrompt(promptText: string): Promise<void> {
  * Aplica na tabela ativa as alterações propostas pelo agente e marca o patch como concluído.
  */
 function handleApplyPatch(patch: IAgentTablePatchSummary): void {
-  // Atualiza as células na store do workspace com revalidação imediata via validation-br
   workspaceStore.applyAgentCellUpdates(patch.updatedCells);
   chatStore.markPatchApplied(patch.patchId);
 }
@@ -80,7 +71,6 @@ function handleApplyPatch(patch: IAgentTablePatchSummary): void {
  * Permite redimensionar verticalmente o painel inferior arrastando a borda superior.
  */
 function handleStartResize(event: MouseEvent): void {
-  // Registra posição vertical inicial e altura atual do painel
   const startY = event.clientY;
   const startHeight = chatStore.panelHeight;
 
@@ -88,7 +78,6 @@ function handleStartResize(event: MouseEvent): void {
    * Atualiza a altura do painel conforme o deslocamento vertical do mouse.
    */
   function onMouseMove(moveEvent: MouseEvent): void {
-    // Calcula a nova altura invertendo o delta Y (arrastar para cima aumenta o painel)
     const delta = startY - moveEvent.clientY;
     chatStore.setPanelHeight(startHeight + delta);
   }
@@ -97,12 +86,10 @@ function handleStartResize(event: MouseEvent): void {
    * Encerra os ouvintes globais de mouse ao finalizar o redimensionamento.
    */
   function onMouseUp(): void {
-    // Remove listeners temporários para evitar vazamento de eventos
     window.removeEventListener('mousemove', onMouseMove);
     window.removeEventListener('mouseup', onMouseUp);
   }
 
-  // Anexa ouvintes temporários durante o arraste
   window.addEventListener('mousemove', onMouseMove);
   window.addEventListener('mouseup', onMouseUp);
 }
@@ -114,7 +101,7 @@ function handleStartResize(event: MouseEvent): void {
     :style="chatStore.panelExpanded ? { height: `${chatStore.panelHeight}px` } : undefined"
     aria-label="Painel inferior de chat com Antigravity CLI"
   >
-    <!-- Alça de redimensionamento vertical estilo VS Code -->
+    <!-- Alça de redimensionamento vertical -->
     <div
       v-if="chatStore.panelExpanded"
       class="resize-handle"
@@ -228,91 +215,214 @@ function handleStartResize(event: MouseEvent): void {
       </div>
     </header>
 
-    <!-- Corpo expansível do chat -->
+    <!-- Corpo expansível do chat estilo Antigravity -->
     <div v-if="chatStore.panelExpanded" class="panel-body">
       <div ref="messagesScrollRef" class="messages-scroll">
-        <!-- Estado inicial sem agente escolhido -->
-        <div v-if="!chatStore.selectedAgent && chatStore.messages.length === 0" class="empty-agent-state">
-          <p class="empty-agent-title">Nenhum agente selecionado no momento.</p>
-          <p class="empty-agent-copy">
-            Clique em <strong>Selecionar agente...</strong> para listar os agentes disponíveis via
-            <code class="mono-data">agy</code> na sua máquina e solicitar ajustes na planilha extraída.
+        <!-- Estado inicial orientativo com distinção entre ferramentas locais e agente em nuvem -->
+        <div v-if="chatStore.messages.length === 0" class="empty-agent-state">
+          <p class="empty-agent-title">
+            {{
+              chatStore.selectedAgent
+                ? 'Pronto para padronizar localmente ou consultar o modelo.'
+                : 'Nenhum agente selecionado (padronizações determinísticas já funcionam localmente).'
+            }}
           </p>
+          <p class="empty-agent-copy">
+            Formatações de CPF, E-mail, Telefone e Nome rodam <strong>100% localmente</strong> sem enviar dados à nuvem.
+            Para corrigir valores corrompidos, selecione um agente em <strong>Selecionar agente...</strong>.
+          </p>
+          <div v-if="workspaceStore.activeTable" class="quick-prompts-row">
+            <button
+              type="button"
+              class="quick-chip quick-chip-local"
+              @click="handleQuickPrompt('Formatar CPFs com pontos e traço')"
+            >
+              <Lock :size="11" :stroke-width="2" />
+              Formatar CPFs (local)
+            </button>
+            <button
+              type="button"
+              class="quick-chip quick-chip-local"
+              @click="handleQuickPrompt('Padronizar nomes próprios')"
+            >
+              <Lock :size="11" :stroke-width="2" />
+              Padronizar nomes (local)
+            </button>
+            <button
+              type="button"
+              class="quick-chip"
+              :disabled="!chatStore.selectedAgent"
+              :title="
+                chatStore.selectedAgent
+                  ? 'Solicita autorização antes de enviar erros ao modelo'
+                  : 'Selecione um agente primeiro para corrigir valores corrompidos'
+              "
+              @click="handleQuickPrompt('Corrigir e-mails e telefones inválidos')"
+            >
+              <Cloud :size="11" :stroke-width="2" />
+              Corrigir inválidos (nuvem)
+            </button>
+          </div>
         </div>
 
-        <!-- Sugestões rápidas quando o agente já foi selecionado e ainda não há mensagens de usuário -->
+        <!-- Sugestões rápidas após selecionar agente sem mensagens ainda -->
         <div
-          v-else-if="chatStore.selectedAgent && chatStore.messages.length <= 1"
+          v-else-if="chatStore.selectedAgent && chatStore.messages.every((m) => m.role === 'system') && workspaceStore.activeTable"
           class="quick-prompts-row"
         >
           <button
             type="button"
-            class="quick-chip"
-            @click="handleQuickPrompt('Corrigir e-mails e telefones inconsistentes na tabela ativa')"
+            class="quick-chip quick-chip-local"
+            @click="handleQuickPrompt('Ofuscar CPFs no padrão LGPD')"
           >
-            Corrigir e-mails e telefones inválidos
+            <Lock :size="11" :stroke-width="2" />
+            Ofuscar CPFs (local · LGPD)
           </button>
           <button
             type="button"
             class="quick-chip"
-            @click="handleQuickPrompt('Padronizar formatação de CPFs e remover espaços extras')"
+            @click="handleQuickPrompt('Corrigir e-mails e telefones inválidos')"
           >
-            Padronizar CPFs e remover espaços extras
+            <Cloud :size="11" :stroke-width="2" />
+            Corrigir e-mails e telefones inválidos
           </button>
         </div>
 
-        <!-- Lista de mensagens -->
+        <!-- Turnos da conversa com separação clara: Sistema (centro), Usuário (direita), Cadeia + Modelo (esquerda) -->
         <div
           v-for="msg in chatStore.messages"
           :key="msg.id"
-          class="chat-msg"
-          :class="`role-${msg.role}`"
+          class="chat-turn"
+          :class="`turn-${msg.role}`"
         >
-          <div class="msg-meta">
-            <span class="msg-author">
-              {{ msg.role === 'user' ? 'Você' : msg.role === 'system' ? 'Sistema' : 'Antigravity (agy)' }}
-            </span>
-            <span class="msg-time tabular-nums">{{ msg.timestamp }}</span>
+          <!-- Aviso de sistema: pílula discreta centralizada -->
+          <div v-if="msg.role === 'system'" class="system-pill">
+            <span>{{ msg.content }}</span>
+            <span class="tabular-nums">{{ msg.timestamp }}</span>
           </div>
-          <p class="msg-text">{{ msg.content }}</p>
 
-          <div v-if="msg.patch" class="patch-card">
-            <div class="patch-info">
-              <strong>{{ msg.patch.summary }}</strong>
-              <span class="tabular-nums">
-                {{ msg.patch.affectedRows }} linha(s) · {{ msg.patch.resolvedIssuesCount }} correção(ões) sugerida(s)
-              </span>
+          <!-- Mensagem do usuário: balão alinhado à direita (padrão Antigravity) -->
+          <div v-else-if="msg.role === 'user'" class="user-bubble">
+            <p class="user-text">{{ msg.content }}</p>
+            <span class="bubble-time tabular-nums">{{ msg.timestamp }}</span>
+          </div>
+
+          <!-- Turno do modelo / ferramentas: cadeia de pensamento acima + resposta limpa à esquerda -->
+          <div v-else class="assistant-turn">
+            <div v-if="msg.steps && msg.steps.length > 0" class="thought-chain">
+              <div
+                v-for="step in msg.steps"
+                :key="step.id"
+                class="thought-step"
+                :class="`step-${step.status}`"
+              >
+                <CheckCircle2
+                  v-if="step.status === 'done'"
+                  :size="13"
+                  :stroke-width="2"
+                  class="step-icon-ok"
+                />
+                <ShieldAlert
+                  v-else-if="step.status === 'blocked'"
+                  :size="13"
+                  :stroke-width="2"
+                  class="step-icon-warn"
+                />
+                <XCircle
+                  v-else
+                  :size="13"
+                  :stroke-width="2"
+                  class="step-icon-cancel"
+                />
+                <span class="step-label">{{ step.label }}</span>
+                <span class="step-scope" :class="`scope-${step.scope}`">
+                  {{ step.scope === 'local' ? 'Local' : 'Nuvem' }}
+                </span>
+              </div>
             </div>
-            <button
-              type="button"
-              class="patch-apply-btn"
-              :disabled="msg.patch.applied"
-              @click="handleApplyPatch(msg.patch)"
+
+            <p class="assistant-prose">{{ msg.content }}</p>
+
+            <!-- Cartão explícito de consentimento antes de enviar PII para a nuvem -->
+            <div
+              v-if="msg.consentRequest && msg.consentRequest.status === 'pending'"
+              class="consent-card"
+              role="alert"
             >
-              {{ msg.patch.applied ? 'Aplicado na tabela' : 'Aplicar na tabela' }}
-            </button>
+              <div class="consent-info">
+                <div class="consent-title-row">
+                  <ShieldAlert :size="15" :stroke-width="2" class="consent-icon" />
+                  <strong>Confirmar envio de dados sensíveis para a nuvem?</strong>
+                </div>
+                <p class="consent-details tabular-nums">
+                  Modelo: <strong>{{ msg.consentRequest.agentLabel }}</strong> ·
+                  Tabela: <strong>{{ msg.consentRequest.tableName }}</strong> ({{ msg.consentRequest.rowCount }} linhas) ·
+                  Colunas: {{ msg.consentRequest.sensitiveColumns.join(', ') }}
+                </p>
+              </div>
+              <div class="consent-actions">
+                <button
+                  type="button"
+                  class="consent-confirm-btn"
+                  :disabled="chatStore.isSending"
+                  @click="
+                    chatStore.approveCloudConsent(
+                      msg.consentRequest.requestId,
+                      workspaceStore.activeTable,
+                    )
+                  "
+                >
+                  Confirmar envio à nuvem
+                </button>
+                <button
+                  type="button"
+                  class="consent-cancel-btn"
+                  @click="chatStore.cancelCloudConsent(msg.consentRequest.requestId)"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+
+            <!-- Cartão de patch revisável após retorno do modelo -->
+            <div v-if="msg.patch" class="patch-card">
+              <div class="patch-info">
+                <strong>{{ msg.patch.summary }}</strong>
+                <span class="tabular-nums">
+                  {{ msg.patch.affectedRows }} linha(s) · {{ msg.patch.resolvedIssuesCount }} correção(ões) sugerida(s)
+                </span>
+              </div>
+              <button
+                type="button"
+                class="patch-apply-btn"
+                :disabled="msg.patch.applied"
+                @click="handleApplyPatch(msg.patch)"
+              >
+                {{ msg.patch.applied ? 'Aplicado e salvo' : 'Aplicar na tabela' }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Entrada de comando para o agente -->
+      <!-- Entrada de comando -->
       <form class="chat-composer" @submit.prevent="handleSendPrompt">
         <input
           v-model="chatStore.draftPrompt"
           type="text"
           class="composer-input"
-          :disabled="!chatStore.selectedAgent || chatStore.isSending"
+          :disabled="chatStore.isSending"
           :placeholder="
             chatStore.selectedAgent
-              ? 'Peça alterações na tabela extraída (ex.: padronizar CPFs, corrigir e-mails, renomear colunas)...'
-              : 'Selecione um agente instalado acima para habilitar comandos na tabela...'
+              ? 'Ex.: Formatar CPFs com pontos (local) ou Corrigir e-mails inválidos (pede confirmação)...'
+              : 'Digite uma padronização local (ex.: Formatar CPFs, Padronizar nomes) ou selecione um agente acima...'
           "
-          aria-label="Instrução para o agente Antigravity"
+          aria-label="Instrução para o chat Antigravity"
         />
         <button
           type="submit"
           class="send-btn"
-          :disabled="!chatStore.selectedAgent || !chatStore.draftPrompt.trim() || chatStore.isSending"
+          :disabled="!chatStore.draftPrompt.trim() || chatStore.isSending"
         >
           <Send :size="13" :stroke-width="1.75" />
           <span>{{ chatStore.isSending ? 'Executando...' : 'Enviar' }}</span>
@@ -376,6 +486,7 @@ function handleStartResize(event: MouseEvent): void {
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .cli-flag-badge {
@@ -388,6 +499,7 @@ function handleStartResize(event: MouseEvent): void {
   color: var(--status-warning-text);
   background-color: var(--status-warning-bg);
   border: 1px solid var(--status-warning-border);
+  white-space: nowrap;
 }
 
 .agent-picker-wrapper {
@@ -404,6 +516,13 @@ function handleStartResize(event: MouseEvent): void {
   background-color: var(--bg-editor);
   color: var(--text-primary);
   font-size: 12px;
+  white-space: nowrap;
+  max-width: 260px;
+}
+
+.agent-select-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .agent-select-btn.is-empty {
@@ -527,17 +646,16 @@ function handleStartResize(event: MouseEvent): void {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 14px;
+  padding: 10px 16px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
 .empty-agent-state {
-  padding: 8px 2px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 6px;
 }
 
 .empty-agent-title {
@@ -556,11 +674,15 @@ function handleStartResize(event: MouseEvent): void {
 .quick-prompts-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
+  margin-top: 2px;
 }
 
 .quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
@@ -569,49 +691,217 @@ function handleStartResize(event: MouseEvent): void {
   font-size: 11.5px;
 }
 
-.quick-chip:hover {
+.quick-chip-local {
+  border-color: var(--status-success-border);
+  color: var(--status-success-text);
+  background-color: var(--status-success-bg);
+}
+
+.quick-chip:hover:not(:disabled) {
   border-color: var(--accent-primary);
   color: var(--text-primary);
 }
 
-.chat-msg {
+/* Turnos de chat com identidade visual própria por ator */
+.chat-turn {
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-turn.turn-system {
+  align-items: center;
+}
+
+.chat-turn.turn-user {
+  align-items: flex-end;
+}
+
+.chat-turn.turn-assistant {
+  align-items: flex-start;
+}
+
+.system-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Balão do usuário alinhado à direita (referência Antigravity) */
+.user-bubble {
+  max-width: 72%;
+  padding: 8px 12px;
+  border-radius: 10px 10px 2px 10px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.user-text {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.bubble-time {
+  align-self: flex-end;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* Turno do modelo à esquerda com cadeia de execução estruturada */
+.assistant-turn {
+  width: 100%;
+  max-width: 88%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.thought-chain {
   padding: 7px 10px;
   border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-editor);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
 }
 
-.chat-msg.role-system {
-  background-color: var(--bg-surface);
-  color: var(--text-secondary);
-}
-
-.msg-meta {
+.thought-step {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.msg-author {
-  font-weight: 600;
+  gap: 7px;
+  font-size: 11.5px;
   color: var(--text-secondary);
 }
 
-.msg-text {
+.step-icon-ok {
+  color: var(--status-success-text);
+  flex-shrink: 0;
+}
+
+.step-icon-warn {
+  color: var(--status-warning-text);
+  flex-shrink: 0;
+}
+
+.step-icon-cancel {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.step-label {
+  flex: 1;
+}
+
+.step-scope {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.step-scope.scope-local {
+  color: var(--status-success-text);
+  background-color: var(--status-success-bg);
+  border: 1px solid var(--status-success-border);
+}
+
+.step-scope.scope-cloud {
+  color: var(--status-warning-text);
+  background-color: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+}
+
+.assistant-prose {
   margin: 0;
   font-size: 12.5px;
   color: var(--text-primary);
+  line-height: 1.45;
+}
+
+/* Cartão explícito de confirmação de privacidade antes de envio à nuvem */
+.consent-card {
+  padding: 9px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--status-warning-border);
+  background-color: var(--status-warning-bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.consent-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.consent-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.consent-icon {
+  color: var(--status-warning-text);
+  flex-shrink: 0;
+}
+
+.consent-details {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.consent-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.consent-confirm-btn {
+  padding: 5px 11px;
+  border-radius: 5px;
+  border: 1px solid var(--accent-button-bg);
+  background-color: var(--accent-button-bg);
+  color: var(--text-on-accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.consent-confirm-btn:hover:not(:disabled) {
+  background-color: var(--accent-button-hover);
+}
+
+.consent-cancel-btn {
+  padding: 5px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.consent-cancel-btn:hover {
+  background-color: var(--bg-surface-hover);
 }
 
 .patch-card {
-  margin-top: 4px;
-  padding: 6px 10px;
-  border-radius: 5px;
+  padding: 7px 10px;
+  border-radius: 6px;
   border: 1px solid var(--accent-border);
   background-color: var(--accent-soft);
   display: flex;
