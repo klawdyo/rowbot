@@ -229,7 +229,7 @@ function handleStartResize(event: MouseEvent): void {
           </p>
           <p class="empty-agent-copy">
             Formatações de CPF, E-mail, Telefone e Nome rodam <strong>100% localmente</strong> sem enviar dados à nuvem.
-            Para corrigir valores corrompidos, selecione um agente em <strong>Selecionar agente...</strong>.
+            Para corrigir valores corrompidos, selecione um agente em <strong>Selecionar agente</strong>.
           </p>
           <div v-if="workspaceStore.activeTable" class="quick-prompts-row">
             <button
@@ -395,9 +395,10 @@ function handleStartResize(event: MouseEvent): void {
                   <ShieldAlert :size="15" :stroke-width="2" class="consent-icon" />
                   <strong>Autorizar {{ msg.permissionPrompt.toolTitle }}?</strong>
                 </div>
-                <p class="consent-details mono-data">
-                  Chave crua: <strong>{{ msg.permissionPrompt.permissionKeys.join(', ') }}</strong> ·
-                  Ação: {{ msg.permissionPrompt.previewAction }}
+                <p class="consent-details">
+                  Chave crua:
+                  <code class="mono-data">{{ msg.permissionPrompt.permissionKeys.join(', ') }}</code> ·
+                  Ação: <code class="mono-data">{{ msg.permissionPrompt.previewAction }}</code>
                 </p>
               </div>
               <div class="permission-actions">
@@ -776,7 +777,7 @@ function handleStartResize(event: MouseEvent): void {
   border-radius: 999px;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: 11px;
 }
 

@@ -322,9 +322,10 @@ async function handleToggleHelpDrawer(): Promise<void> {
           <button
             type="button"
             class="activity-btn"
+            :class="{ 'is-active': themeStore.logoGalleryOpen }"
             title="Tema (Claro / Escuro) e Cor da Logo"
             aria-label="Tema e Cor da Logo"
-            @click="themeStore.setLogoGalleryOpen(true)"
+            @click="handleToggleAppearancePanel"
           >
             <Palette :size="18" :stroke-width="1.75" />
           </button>

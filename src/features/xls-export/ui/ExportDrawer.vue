@@ -105,7 +105,7 @@ async function handleConfirmExport(): Promise<void> {
               @click="exportStore.exportScope = 'all-tables'"
             >
               <strong>Todas do arquivo ({{ workspaceStore.activeDocument.tables.length }} abas)</strong>
-              <span>Uma worksheet por tabela no .xlsx</span>
+              <span>Uma aba por tabela no .xlsx</span>
             </button>
           </div>
         </section>
@@ -195,8 +195,8 @@ async function handleConfirmExport(): Promise<void> {
           </ul>
         </section>
 
-        <!-- Prévia da ordem final -->
-        <section class="preview-strip">
+        <!-- Prévia da ordem final (apenas no modo de tabela única) -->
+        <section v-if="exportStore.exportScope === 'active-table'" class="preview-strip">
           <span class="preview-label">Ordem final:</span>
           <span class="preview-sequence">
             {{
@@ -220,7 +220,10 @@ async function handleConfirmExport(): Promise<void> {
         <button
           type="button"
           class="primary-btn"
-          :disabled="exportStore.selectedColumns.length === 0 || exportStore.isExporting"
+          :disabled="
+            (exportStore.exportScope === 'active-table' && exportStore.selectedColumns.length === 0) ||
+            exportStore.isExporting
+          "
           @click="handleConfirmExport"
         >
           <Download :size="14" :stroke-width="1.75" />

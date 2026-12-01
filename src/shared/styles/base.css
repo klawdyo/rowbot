@@ -21,6 +21,7 @@ body,
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   caret-color: var(--accent-primary);
+  accent-color: var(--accent-primary);
 }
 
 /* Seleção textual alinhada à paleta ativa */

@@ -161,7 +161,7 @@ function formatPrivacyLabel(privacy: ToolPrivacyLevel): string {
             :class="{ 'is-active': helpStore.activeTab === 'project-cache' }"
             @click="handleSelectTab('project-cache')"
           >
-            Projetos e Cache ({{ helpStore.categoryCounts['project-cache'] }})
+            Projetos ({{ helpStore.categoryCounts['project-cache'] }})
           </button>
           <button
             type="button"
@@ -281,14 +281,14 @@ function formatPrivacyLabel(privacy: ToolPrivacyLevel): string {
 
             <!-- Metadados de permissão crua e ação rápida de aprovação/revogação -->
             <div class="tool-permission-bar">
-              <span class="perm-hint mono-data">
+              <span class="perm-hint">
                 <ShieldCheck v-if="!tool.requiresPermission" :size="12" :stroke-width="1.9" />
                 <ShieldOff v-else :size="12" :stroke-width="1.9" />
-                {{
-                  tool.requiresPermission
-                    ? `Chave crua: ${tool.permissionKeyHint}`
-                    : 'Execução local automática (sem nuvem)'
-                }}
+                <template v-if="tool.requiresPermission">
+                  <span>Chave crua:</span>
+                  <code class="mono-data">{{ tool.permissionKeyHint }}</code>
+                </template>
+                <span v-else>Execução local automática (sem nuvem)</span>
               </span>
 
               <template v-if="tool.requiresPermission && !tool.permissionKeyHint.includes('<')">
@@ -358,7 +358,7 @@ function formatPrivacyLabel(privacy: ToolPrivacyLevel): string {
   flex-direction: column;
   background-color: var(--bg-sidebar);
   border-left: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-elevated);
+  box-shadow: var(--shadow-drawer);
 }
 
 .drawer-header {
@@ -435,6 +435,12 @@ function formatPrivacyLabel(privacy: ToolPrivacyLevel): string {
   border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-input);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.search-box:focus-within {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
 }
 
 .search-icon {
@@ -459,11 +465,11 @@ function formatPrivacyLabel(privacy: ToolPrivacyLevel): string {
 .category-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .cat-tab {
-  padding: 4px 10px;
+  padding: 4px 8px;
   border-radius: 5px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-editor);
