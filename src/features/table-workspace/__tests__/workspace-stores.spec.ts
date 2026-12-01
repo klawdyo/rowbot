@@ -119,4 +119,23 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     expect(workspaceStore.activeDocument?.tables.length).toBeGreaterThan(initialTablesCount);
     expect(workspaceStore.activeTable?.name).toContain('anexo-folha-2026');
   });
+
+  it('lists multi-PDF projects and opens them in Title Bar with all files and tables', async () => {
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.addPdfToActiveProject('anexo-folha-2026.pdf', 'C:\\temp\\anexo-folha-2026.pdf');
+    const createdProjectId = workspaceStore.activeDocument?.projectId;
+    expect(createdProjectId).toBeTruthy();
+
+    // Fecha a aba e recarrega a lista de projetos recentes
+    workspaceStore.closeProjectTab(workspaceStore.activeDocument!.summary.id);
+    await workspaceStore.loadRecentEntries();
+    expect(workspaceStore.recentProjects.some((p) => p.projectId === createdProjectId)).toBe(true);
+
+    // Abre o projeto multi-PDF pelo ID e valida Title Bar + Sidebar
+    await workspaceStore.openProject(createdProjectId!);
+    expect(workspaceStore.activeDocument?.projectId).toBe(createdProjectId);
+    expect(workspaceStore.activeProjectFiles.length).toBeGreaterThanOrEqual(1);
+    expect(workspaceStore.activeView).toBe('table');
+  });
 });

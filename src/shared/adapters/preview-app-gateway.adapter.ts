@@ -21,7 +21,11 @@ import type {
   IPermissionSnapshot,
   PermissionGrantScope,
 } from '../../features/permissions/domain/permission-rule.interface';
-import type { IProjectPdfFileRecord } from '../../features/projects/domain/extract-project.interface';
+import type {
+  IExtractProject,
+  IExtractProjectSummary,
+  IProjectPdfFileRecord,
+} from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 import type { IAppGatewayPort } from '../ports/app-gateway.port.interface';
 
@@ -319,6 +323,7 @@ function createPreviewDocuments(): Record<string, ICachedDocument> {
  */
 export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   private readonly documents: Record<string, ICachedDocument>;
+  private readonly projects: Record<string, IExtractProject> = {};
   private readonly machinePermissions = new Set<string>();
   private readonly projectPermissions = new Map<string, Set<string>>();
   private readonly oncePermissions = new Set<string>();
@@ -337,6 +342,26 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   public async listRecentEntries(): Promise<ICacheEntrySummary[]> {
     // Mapeia os metadados resumidos de todos os documentos armazenados
     return Object.values(this.documents).map((doc) => ({ ...doc.summary }));
+  }
+
+  /**
+   * Lista os projetos multi-PDF criados no repositório em memória da prévia web.
+   */
+  public async listProjects(): Promise<IExtractProjectSummary[]> {
+    // Retorna os resumos dos projetos ordenados do mais recente ao mais antigo
+    return Object.values(this.projects).map((proj) => ({ ...proj.summary }));
+  }
+
+  /**
+   * Carrega um projeto multi-PDF completo do repositório em memória da prévia web.
+   */
+  public async loadProject(projectId: string): Promise<IExtractProject> {
+    // Busca o projeto pelo identificador e devolve clone profundo
+    const found = this.projects[projectId];
+    if (!found) {
+      throw new Error(`Projeto não encontrado: ${projectId}`);
+    }
+    return structuredClone(found);
   }
 
   /**
@@ -424,6 +449,34 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
       tables: stampedTables,
       mergeCandidates: [],
     };
+
+    // Persiste ou atualiza o projeto na lista em memória da prévia web
+    const existingProject = this.projects[resolvedProjectId];
+    const nowIso = new Date().toISOString();
+    if (existingProject) {
+      existingProject.files.push(structuredClone(addedFile));
+      existingProject.summary.updatedAt = nowIso;
+      existingProject.summary.fileCount = existingProject.files.length;
+      existingProject.summary.tableCount += addedFile.summary.tableCount;
+      existingProject.summary.totalRows += addedFile.summary.totalRows;
+      existingProject.summary.totalIssues += addedFile.summary.totalIssues;
+    } else {
+      this.projects[resolvedProjectId] = {
+        summary: {
+          projectId: resolvedProjectId,
+          name: _projectName || fileName.replace(/\.pdf$/i, ''),
+          projectDirectoryPath: `~/.extract/projects/${resolvedProjectId}`,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          fileCount: 1,
+          tableCount: addedFile.summary.tableCount,
+          totalRows: addedFile.summary.totalRows,
+          totalIssues: addedFile.summary.totalIssues,
+        },
+        approvedPermissionKeys: [],
+        files: [structuredClone(addedFile)],
+      };
+    }
 
     return { projectId: resolvedProjectId, addedFile };
   }

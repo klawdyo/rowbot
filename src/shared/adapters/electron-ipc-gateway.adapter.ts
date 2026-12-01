@@ -13,7 +13,11 @@ import type {
   IPermissionSnapshot,
   PermissionGrantScope,
 } from '../../features/permissions/domain/permission-rule.interface';
-import type { IProjectPdfFileRecord } from '../../features/projects/domain/extract-project.interface';
+import type {
+  IExtractProject,
+  IExtractProjectSummary,
+  IProjectPdfFileRecord,
+} from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 import type { IAppGatewayPort } from '../ports/app-gateway.port.interface';
 
@@ -37,6 +41,22 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
   public async listRecentEntries(): Promise<ICacheEntrySummary[]> {
     // Solicita listagem real ao Main Process via IPC
     return this.bridge.listRecentEntries();
+  }
+
+  /**
+   * Lista os projetos multi-PDF persistidos em ~/.extract/projects-index.json.
+   */
+  public async listProjects(): Promise<IExtractProjectSummary[]> {
+    // Solicita ao Main Process a lista de projetos multi-arquivo
+    return this.bridge.listProjects();
+  }
+
+  /**
+   * Carrega um projeto multi-PDF completo do disco pelo identificador.
+   */
+  public async loadProject(projectId: string): Promise<IExtractProject> {
+    // Solicita ao Main Process o carregamento completo de project.json e seus arquivos
+    return this.bridge.loadProject(projectId);
   }
 
   /**

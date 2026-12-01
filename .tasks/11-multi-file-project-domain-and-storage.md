@@ -1,6 +1,6 @@
 # T11 — Modelo de Projetos com Múltiplos Arquivos PDF e Sidebar de Arquivos
 
-- **Status**: Parcial — núcleo e Sidebar multi-PDF entregues; integração com tela inicial/Title Bar pendente
+- **Status**: Concluída — projetos multi-PDF listados na Welcome, abertos na Title Bar e exibidos na Sidebar
 - **Dependências**: `T04`, `T07`
 - **Especificações**: `.specs/05-cache-and-storage.md`, `.specs/08-ui-ux-and-branding.md`, `.specs/09-agent-tools-permissions-and-help.md`
 
@@ -10,17 +10,18 @@ Evoluir o conceito de projeto para permitir que **um projeto contenha 1 ou múlt
 ## Plano TDD e Critérios de Aceite
 - [x] Definir interfaces `IExtractProject`, `IProjectPdfFile` e `IProjectRepositoryPort` (`*.interface.ts`).
 - [x] Implementar `HomeDirectoryProjectRepositoryAdapter` com testes TDD (criação de projeto vazio ou multi-PDF, adição de novos PDFs a um projeto existente, migração compatível de entradas antigas em `~/.extract/cache/`, gravação atômica de `project.json` e `projects-index.json`).
-- [ ] Atualizar `useWorkspaceStore` para manter projetos multi-arquivo abertos na Title Bar e listar na Sidebar **os arquivos PDF daquele projeto** com suas respectivas tabelas e marcadores de status (válido vs. erro).
+- [x] Atualizar `useWorkspaceStore` para manter projetos multi-arquivo abertos na Title Bar e listar na Sidebar **os arquivos PDF daquele projeto** com suas respectivas tabelas e marcadores de status (válido vs. erro).
 - [x] Validar atualização visual da Sidebar multi-arquivo com `/impeccable`.
 - [x] Incrementar versão semântica em commit `feat(projects): ...`.
 
 
-## Status Consolidado (v0.20.1 — 2026-12-01)
+## Status Consolidado (v0.22.0 — 2026-12-01)
 
-**Situação**: Parcial — núcleo e Sidebar multi-PDF entregues; integração com tela inicial/Title Bar pendente
+**Situação**: Concluída — `IAppGatewayPort`, `ElectronIpcGatewayAdapter`, `PreviewAppGatewayAdapter`, `useWorkspaceStore` e `WelcomeView` unificados para listar e abrir projetos multi-PDF (`~/.extract/projects/`).
 
 **Commits**:
 - f25c838 (v0.14.0)
+- feat(projects) em `0.22.0`: `listProjects`, `openProject`, exibição na WelcomeView e teste TDD na store.
 
 **Entregue**:
 - `IExtractProject`, `IProjectRepositoryPort` e `HomeDirectoryProjectAdapter` em `~/.extract/projects/<id>/{project.json,files/<file-id>/}` + `projects-index.json`.

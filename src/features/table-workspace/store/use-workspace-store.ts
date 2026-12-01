@@ -13,6 +13,7 @@ import type {
   ICachedDocument,
 } from '../../cache-storage/domain/cache-entry.interface';
 import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-table.interface';
+import type { IExtractProjectSummary } from '../../projects/domain/extract-project.interface';
 import { getAppGateway } from '../../../shared/adapters/app-gateway.registry';
 
 /**
@@ -35,6 +36,7 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   const activeView = ref<ActiveEditorView>('welcome');
   const sidebarVisible = ref<boolean>(true);
   const recentEntries = ref<ICacheEntrySummary[]>([]);
+  const recentProjects = ref<IExtractProjectSummary[]>([]);
 
   // Nível 2: Controle individual de quais abas de tabela estão abertas em cada projeto
   const openTableIdsByDoc = ref<Record<string, string[]>>({});
@@ -207,10 +209,89 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
-   * Carrega a lista de projetos recentes persistidos em ~/.extract/.
+   * Carrega a lista de documentos recentes (~/.extract/index.json) e projetos multi-PDF (~/.extract/projects-index.json).
    */
   async function loadRecentEntries(): Promise<void> {
-    recentEntries.value = await getAppGateway().listRecentEntries();
+    const gateway = getAppGateway();
+    const [entries, projects] = await Promise.all([
+      gateway.listRecentEntries(),
+      gateway.listProjects(),
+    ]);
+    recentEntries.value = entries;
+    recentProjects.value = projects;
+  }
+
+  /**
+   * Abre um projeto multi-PDF salvo em ~/.extract/projects/ na Title Bar com todos os seus arquivos e tabelas.
+   */
+  async function openProject(projectId: string): Promise<void> {
+    // Se o projeto já está aberto na Title Bar, apenas alterna o foco para ele
+    const alreadyOpen = openDocuments.value.find(
+      (doc) => doc.projectId === projectId || doc.summary.id === projectId,
+    );
+    if (alreadyOpen) {
+      activeDocumentId.value = alreadyOpen.summary.id;
+      activeView.value = 'table';
+      return;
+    }
+
+    isBusy.value = true;
+    try {
+      const project = await getAppGateway().loadProject(projectId);
+
+      // Consolida tabelas e arquivos anexados do projeto com IDs únicos por arquivo
+      const attachedFiles: IAttachedProjectFile[] = [];
+      const combinedTables: IExtractedTable[] = [];
+
+      for (const fileRecord of project.files) {
+        const prefix = fileRecord.summary.fileId;
+        const baseName = fileRecord.summary.fileName.replace(/\.pdf$/i, '');
+        const stampedTables = fileRecord.tables.map((tbl, idx) => ({
+          ...tbl,
+          id: tbl.id.startsWith(prefix) ? tbl.id : `${prefix}-${tbl.id}-${idx + 1}`,
+          name: tbl.name.includes(baseName) ? tbl.name : `${baseName} · ${tbl.name}`,
+        }));
+
+        combinedTables.push(...stampedTables);
+        attachedFiles.push({
+          summary: {
+            ...fileRecord.summary,
+            tableCount: stampedTables.length,
+          },
+          diagnostics: fileRecord.diagnostics,
+          tableIds: stampedTables.map((tbl) => tbl.id),
+        });
+      }
+
+      const firstFile = project.files[0];
+      const projectDocument: ICachedDocument = {
+        projectId: project.summary.projectId,
+        summary: {
+          id: project.summary.projectId,
+          fileName: project.summary.name,
+          sourcePath: project.summary.projectDirectoryPath,
+          cacheDirectoryPath: project.summary.projectDirectoryPath,
+          analyzedAt: project.summary.updatedAt,
+          tableCount: combinedTables.length,
+          totalRows: combinedTables.reduce((acc, tbl) => acc + tbl.rows.length, 0),
+          totalIssues: combinedTables.reduce((acc, tbl) => acc + tbl.issues.length, 0),
+        },
+        diagnostics: firstFile?.diagnostics ?? {
+          totalPages: 0,
+          repeatedHeadersRemoved: 0,
+          discardedTextBlocks: 0,
+          heuristicProfile: 'standard',
+        },
+        tables: combinedTables,
+        mergeCandidates: firstFile?.mergeCandidates ?? [],
+        attachedFiles,
+      };
+
+      attachOpenedDocument(projectDocument);
+      statusBanner.value = `Projeto "${project.summary.name}" aberto (${project.files.length} arquivo(s), ${combinedTables.length} tabela(s)).`;
+    } finally {
+      isBusy.value = false;
+    }
   }
 
   /**
@@ -660,6 +741,7 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     activeView,
     sidebarVisible,
     recentEntries,
+    recentProjects,
     activeDocument,
     activeProjectFiles,
     openTablesForActiveDoc,
@@ -674,6 +756,7 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     isBusy,
     statusBanner,
     loadRecentEntries,
+    openProject,
     openCachedDocument,
     ingestPdfFile,
     addPdfToActiveProject,

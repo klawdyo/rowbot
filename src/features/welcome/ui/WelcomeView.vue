@@ -183,6 +183,42 @@ function handleOpenLogoGallery(): void {
             />
           </section>
 
+          <section
+            v-if="workspaceStore.recentProjects.length > 0"
+            class="welcome-section"
+            aria-labelledby="projects-heading"
+          >
+            <h2 id="projects-heading" class="section-heading">Projetos Multi-PDF</h2>
+            <ul class="recent-list">
+              <li v-for="proj in workspaceStore.recentProjects" :key="proj.projectId">
+                <button
+                  type="button"
+                  class="recent-item"
+                  @click="workspaceStore.openProject(proj.projectId)"
+                >
+                  <div class="recent-primary">
+                    <span class="recent-name">{{ proj.name }}</span>
+                    <span class="recent-path mono-data">{{ proj.projectDirectoryPath }}</span>
+                  </div>
+                  <div class="recent-meta tabular-nums">
+                    <span>
+                      {{ proj.fileCount }} arquivo(s) · {{ proj.tableCount }} tabela(s) ·
+                      {{ proj.totalRows }} linhas
+                    </span>
+                    <span v-if="proj.totalIssues > 0" class="status-pill status-pill-error">
+                      <AlertCircle :size="12" :stroke-width="2" />
+                      {{ proj.totalIssues }} inconsistência(s)
+                    </span>
+                    <span v-else class="status-pill status-pill-ok">
+                      <CheckCircle2 :size="12" :stroke-width="2" />
+                      Validado
+                    </span>
+                  </div>
+                </button>
+              </li>
+            </ul>
+          </section>
+
           <section class="welcome-section" aria-labelledby="recent-heading">
             <h2 id="recent-heading" class="section-heading">Recentes</h2>
             <ul v-if="workspaceStore.recentEntries.length > 0" class="recent-list">

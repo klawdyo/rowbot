@@ -12,7 +12,11 @@ import type {
   IPermissionSnapshot,
   PermissionGrantScope,
 } from '../../features/permissions/domain/permission-rule.interface';
-import type { IProjectPdfFileRecord } from '../../features/projects/domain/extract-project.interface';
+import type {
+  IExtractProject,
+  IExtractProjectSummary,
+  IProjectPdfFileRecord,
+} from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 
 /**
@@ -20,6 +24,8 @@ import type { IExportOptions } from '../../features/xls-export/domain/export-opt
  */
 export interface IAppGatewayPort {
   listRecentEntries(): Promise<ICacheEntrySummary[]>;
+  listProjects(): Promise<IExtractProjectSummary[]>;
+  loadProject(projectId: string): Promise<IExtractProject>;
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
   ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument>;
