@@ -1,4 +1,8 @@
 import type {
+  BrandAccentPalette,
+  ThemeMode,
+} from '../../features/theme-and-branding/domain/brand-theme.interface';
+import type {
   ICacheEntrySummary,
   ICachedDocument,
 } from '../../features/cache-storage/domain/cache-entry.interface';
@@ -12,6 +16,7 @@ import type { IExportOptions } from '../../features/xls-export/domain/export-opt
 export interface IExtractBridge {
   getPathForFile(file: File): string;
   pickPdfFile(): Promise<string | null>;
+  syncWindowChrome(theme: ThemeMode, palette: BrandAccentPalette): Promise<void>;
   listRecentEntries(): Promise<ICacheEntrySummary[]>;
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
   saveWorkingState(document: ICachedDocument): Promise<void>;

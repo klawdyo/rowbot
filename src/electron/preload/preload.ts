@@ -17,6 +17,9 @@ function exposeExtractBridge(): void {
     pickPdfFile(): Promise<string | null> {
       return ipcRenderer.invoke('extract:pick-pdf');
     },
+    syncWindowChrome(theme, palette) {
+      return ipcRenderer.invoke('extract:sync-window-chrome', theme, palette);
+    },
     listRecentEntries() {
       return ipcRenderer.invoke('extract:list-recent');
     },

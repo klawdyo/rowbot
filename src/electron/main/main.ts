@@ -1,17 +1,77 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage } from 'electron';
 import { HomeDirectoryCacheAdapter } from '../../features/cache-storage/adapters/home-directory-cache.adapter';
 import { PdfjsReaderAdapter } from '../../features/pdf-extraction/adapters/pdfjs-reader.adapter';
 import { ExtractPdfTablesUseCase } from '../../features/pdf-extraction/application/extract-pdf-tables.use-case';
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
 import type { HeuristicProfile } from '../../features/pdf-extraction/domain/pdf-token.interface';
+import type {
+  BrandAccentPalette,
+  ThemeMode,
+} from '../../features/theme-and-branding/domain/brand-theme.interface';
 import { ExcelJsWriterAdapter } from '../../features/xls-export/adapters/exceljs-writer.adapter';
 import { ExportTableSpreadsheetUseCase } from '../../features/xls-export/application/export-table-spreadsheet.use-case';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 
 const currentFilePath = fileURLToPath(import.meta.url);
 const currentDir = path.dirname(currentFilePath);
+
+let mainWindowRef: BrowserWindow | null = null;
+
+/**
+ * Resolve o caminho absoluto do ícone PNG transparente correspondente à paleta e ao tema ativos.
+ */
+function resolveWindowIconPath(palette: BrandAccentPalette, theme: ThemeMode): string {
+  // Aponta para assets/logos/ na raiz do aplicativo fora de dist-electron/
+  return path.resolve(
+    currentDir,
+    '..',
+    'assets',
+    'logos',
+    `extract-icon-${palette}-${theme}.png`,
+  );
+}
+
+/**
+ * Calcula as cores nativas da barra de título integrada (titleBarOverlay) para acompanhar o tema claro/escuro.
+ */
+function resolveTitleBarChromeColors(theme: ThemeMode): {
+  color: string;
+  symbolColor: string;
+} {
+  // Sincroniza exatamente com --bg-shell e --text-primary definidos em tokens.css
+  if (theme === 'light') {
+    return { color: '#eef1f5', symbolColor: '#141923' };
+  }
+  return { color: '#141619', symbolColor: '#e8ecf2' };
+}
+
+/**
+ * Aplica cores do titleBarOverlay, fundo da janela e ícone da barra de tarefas ao alterar tema ou paleta.
+ */
+function applyWindowChrome(
+  win: BrowserWindow,
+  theme: ThemeMode,
+  palette: BrandAccentPalette,
+): void {
+  // Atualiza cores da barra de título integrada no Windows/Linux
+  const chromeColors = resolveTitleBarChromeColors(theme);
+  win.setBackgroundColor(chromeColors.color);
+  if (typeof win.setTitleBarOverlay === 'function') {
+    win.setTitleBarOverlay({
+      color: chromeColors.color,
+      symbolColor: chromeColors.symbolColor,
+      height: 40,
+    });
+  }
+
+  // Atualiza o ícone nativo da janela e barra de tarefas com o PNG oficial do Extract
+  const iconImage = nativeImage.createFromPath(resolveWindowIconPath(palette, theme));
+  if (!iconImage.isEmpty()) {
+    win.setIcon(iconImage);
+  }
+}
 
 /**
  * Registra todos os handlers IPC do Electron conectando o renderer aos casos de uso hexagonais reais.
@@ -21,6 +81,16 @@ function registerExtractIpcHandlers(): void {
   const pdfExtractUseCase = new ExtractPdfTablesUseCase(new PdfjsReaderAdapter());
   const cacheRepository = new HomeDirectoryCacheAdapter();
   const xlsxExportUseCase = new ExportTableSpreadsheetUseCase(new ExcelJsWriterAdapter());
+
+  // Sincroniza tema claro/escuro e paleta da logo com o titleBarOverlay e ícone nativo do Electron
+  ipcMain.handle(
+    'extract:sync-window-chrome',
+    async (_event, theme: ThemeMode, palette: BrandAccentPalette) => {
+      if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+        applyWindowChrome(mainWindowRef, theme, palette);
+      }
+    },
+  );
 
   // Abre diálogo nativo do sistema operacional para seleção de arquivo PDF
   ipcMain.handle('extract:pick-pdf', async () => {
@@ -93,22 +163,41 @@ function registerExtractIpcHandlers(): void {
 }
 
 /**
- * Cria a janela desktop principal do Extract carregando o bundle Vue ou o servidor Vite local.
+ * Cria a janela desktop principal do Extract com titleBarStyle hidden (sem menu File/Edit/View) e ícone próprio.
  */
 async function createMainWindow(): Promise<void> {
-  // Configura a BrowserWindow com isolamento estrito de contexto e preload tipado
+  // Remove completamente o menu nativo padrão (File, Edit, View, Window)
+  Menu.setApplicationMenu(null);
+
+  const initialChrome = resolveTitleBarChromeColors('dark');
+  const initialIcon = nativeImage.createFromPath(resolveWindowIconPath('cobalt', 'dark'));
+
+  // Configura BrowserWindow com barra de título integrada estilo VS Code e controles nativos de janela
   const mainWindow = new BrowserWindow({
     width: 1380,
     height: 880,
     minWidth: 960,
     minHeight: 640,
-    title: 'Extract — Extração e Auditoria de Tabelas em PDF',
-    backgroundColor: '#141619',
+    title: 'Extract',
+    icon: initialIcon.isEmpty() ? undefined : initialIcon,
+    backgroundColor: initialChrome.color,
+    autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: initialChrome.color,
+      symbolColor: initialChrome.symbolColor,
+      height: 40,
+    },
     webPreferences: {
       preload: path.join(currentDir, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+
+  mainWindowRef = mainWindow;
+  mainWindow.on('closed', () => {
+    mainWindowRef = null;
   });
 
   // Carrega servidor Vite em modo desenvolvimento ou o HTML compilado em dist/
@@ -124,19 +213,16 @@ async function createMainWindow(): Promise<void> {
  * Inicializa o ciclo de vida da aplicação Electron registrando handlers IPC e abrindo a janela principal.
  */
 async function bootstrapElectronApp(): Promise<void> {
-  // Aguarda inicialização do runtime Electron
   await app.whenReady();
   registerExtractIpcHandlers();
   await createMainWindow();
 
-  // Recria a janela quando reativada no macOS sem janelas abertas
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       void createMainWindow();
     }
   });
 
-  // Encerra o aplicativo quando todas as janelas forem fechadas em Windows/Linux
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
       app.quit();
@@ -144,5 +230,4 @@ async function bootstrapElectronApp(): Promise<void> {
   });
 }
 
-// Dispara o bootstrap principal da aplicação desktop Electron
 void bootstrapElectronApp();

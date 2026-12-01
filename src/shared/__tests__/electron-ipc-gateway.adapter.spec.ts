@@ -39,6 +39,7 @@ describe('ElectronIpcGatewayAdapter', () => {
     const bridge: IExtractBridge = {
       getPathForFile: vi.fn(() => 'C:\\temp\\dados.pdf'),
       pickPdfFile: vi.fn(async () => 'C:\\temp\\dados.pdf'),
+      syncWindowChrome: vi.fn(async () => undefined),
       listRecentEntries: vi.fn(async () => [mockDocument.summary]),
       loadCachedDocument: vi.fn(async () => mockDocument),
       saveWorkingState: vi.fn(async () => undefined),

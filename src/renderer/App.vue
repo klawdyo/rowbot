@@ -9,12 +9,10 @@ import {
   FileText,
   Home,
   Layers,
-  Moon,
   Palette,
   PanelBottom,
   PanelLeft,
   Plus,
-  Sun,
   Upload,
   X,
 } from '@lucide/vue';
@@ -36,6 +34,8 @@ const exportStore = useExportStore();
 const chatStore = useAgentChatStore();
 
 const globalDragCounter = ref<number>(0);
+// Detecta execução dentro do Electron para reservar o espaço dos botões nativos Minimizar/Maximizar/Fechar
+const isElectronRuntime = typeof window !== 'undefined' && Boolean(window.extractApi);
 
 /**
  * Carrega os projetos recentes persistidos em ~/.extract/ ao montar a aplicação.
@@ -109,11 +109,10 @@ function handleOpenExportFromShell(): void {
 }
 
 /**
- * Retorna o nome legível da paleta monocromática atualmente aplicada à logo.
+ * Alterna a abertura do painel unificado de Tema (Claro/Escuro) e Cor da Logo.
  */
-function getActivePaletteLabel(): string {
-  const found = themeStore.paletteOptions.find((opt) => opt.id === themeStore.accentPalette);
-  return found?.label ?? themeStore.accentPalette;
+function handleToggleAppearancePanel(): void {
+  themeStore.setLogoGalleryOpen(!themeStore.logoGalleryOpen);
 }
 </script>
 
@@ -125,8 +124,8 @@ function getActivePaletteLabel(): string {
     @dragleave="handleWindowDragLeave"
     @drop="handleWindowDrop"
   >
-    <!-- NÍVEL 1 — Title Bar com abas de Projetos (PDFs) abertos simultaneamente -->
-    <header class="title-bar">
+    <!-- NÍVEL 1 — Title Bar integrada da janela (arrastável no Electron, sem menu File/Edit/View) -->
+    <header class="title-bar" :class="{ 'is-electron': isElectronRuntime }">
       <div class="title-left">
         <button
           type="button"
@@ -208,24 +207,13 @@ function getActivePaletteLabel(): string {
       <div class="title-actions">
         <button
           type="button"
-          class="title-pill-btn"
-          @click="themeStore.setLogoGalleryOpen(true)"
+          class="title-icon-btn"
+          :class="{ 'is-active': themeStore.logoGalleryOpen }"
+          title="Tema (Claro / Escuro) e Cor da Logo"
+          aria-label="Abrir opções de tema e cor da logo"
+          @click="handleToggleAppearancePanel"
         >
-          <Palette :size="13" :stroke-width="1.75" />
-          <span>Logo: {{ getActivePaletteLabel() }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="title-pill-btn"
-          :aria-label="
-            themeStore.themeMode === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'
-          "
-          @click="themeStore.toggleThemeMode()"
-        >
-          <Sun v-if="themeStore.themeMode === 'dark'" :size="13" :stroke-width="1.75" />
-          <Moon v-else :size="13" :stroke-width="1.75" />
-          <span>{{ themeStore.themeMode === 'dark' ? 'Tema Claro' : 'Tema Escuro' }}</span>
+          <Palette :size="15" :stroke-width="1.75" />
         </button>
 
         <button
@@ -429,6 +417,13 @@ function getActivePaletteLabel(): string {
   background-color: var(--bg-shell);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+/* Reserva espaço à direita no Electron para os controles nativos Minimizar / Maximizar / Fechar */
+.title-bar.is-electron {
+  padding-right: 146px;
 }
 
 .title-left {
@@ -442,8 +437,9 @@ function getActivePaletteLabel(): string {
 .title-actions {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 4px;
   flex-shrink: 0;
+  -webkit-app-region: no-drag;
 }
 
 .brand-home-btn {
@@ -457,6 +453,7 @@ function getActivePaletteLabel(): string {
   background: transparent;
   color: var(--text-primary);
   flex-shrink: 0;
+  -webkit-app-region: no-drag;
 }
 
 .brand-home-btn:hover {
@@ -494,6 +491,7 @@ function getActivePaletteLabel(): string {
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
+  -webkit-app-region: no-drag;
 }
 
 .project-tab:hover {
@@ -572,29 +570,13 @@ function getActivePaletteLabel(): string {
   background: transparent;
   color: var(--text-secondary);
   flex-shrink: 0;
+  -webkit-app-region: no-drag;
 }
 
 .new-project-tab-btn:hover,
 .new-project-tab-btn.is-active {
   background-color: var(--bg-surface);
   border-color: var(--border-subtle);
-  color: var(--text-primary);
-}
-
-.title-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 5px;
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-sidebar);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-}
-
-.title-pill-btn:hover {
-  background-color: var(--bg-surface-hover);
   color: var(--text-primary);
 }
 

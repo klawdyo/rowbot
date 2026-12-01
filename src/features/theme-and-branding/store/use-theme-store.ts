@@ -50,17 +50,19 @@ export const useThemeStore = defineStore('theme-and-branding', () => {
   const logoGalleryOpen = ref<boolean>(false);
 
   /**
-   * Sincroniza os atributos data-theme e data-accent no elemento raiz HTML.
+   * Sincroniza os atributos data-theme e data-accent no DOM e atualiza o chrome nativo da janela Electron.
    */
   function applyDocumentAttributes(): void {
     // Protege ambientes de teste sem document.documentElement disponível
-    if (typeof document === 'undefined') {
-      return;
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', themeMode.value);
+      document.documentElement.setAttribute('data-accent', accentPalette.value);
     }
 
-    // Atualiza atributos consumidos pelos tokens CSS em tokens.css
-    document.documentElement.setAttribute('data-theme', themeMode.value);
-    document.documentElement.setAttribute('data-accent', accentPalette.value);
+    // Sincroniza cor do titleBarOverlay e ícone nativo quando rodando dentro do Electron
+    if (typeof window !== 'undefined' && window.extractApi) {
+      void window.extractApi.syncWindowChrome(themeMode.value, accentPalette.value);
+    }
   }
 
   /**
