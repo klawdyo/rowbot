@@ -59,7 +59,7 @@ describe('HomeDirectoryCacheAdapter (~/.extract/)', () => {
       const reloaded = await adapter.loadDocument(saved.summary.id);
       expect(reloaded.tables[0].rows[0].cells['col-1']).toBe('Maria');
     } finally {
-      await rm(sandboxRoot, { recursive: true, force: true });
+      await rm(sandboxRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
