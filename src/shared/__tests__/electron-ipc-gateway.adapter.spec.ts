@@ -122,6 +122,7 @@ describe('ElectronIpcGatewayAdapter', () => {
       listPermissions: vi.fn(async () => ({ machineKeys: [], projectKeys: [], onceKeys: [] })),
       grantPermissions: vi.fn(async () => ({ machineKeys: ['shell:ls'], projectKeys: [], onceKeys: [] })),
       revokePermission: vi.fn(async () => ({ machineKeys: [], projectKeys: [], onceKeys: [] })),
+      listToolsCatalog: vi.fn(async () => []),
     };
 
     const adapter = new ElectronIpcGatewayAdapter(bridge);

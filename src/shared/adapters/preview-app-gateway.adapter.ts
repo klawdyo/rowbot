@@ -6,6 +6,8 @@ import type {
   IAgentDescriptor,
   IAgentTablePatchSummary,
 } from '../../features/agent-chat/domain/agent-chat.interface';
+import { buildDefaultToolsCatalogDescriptors } from '../../features/agent-tools/application/default-tools-catalog.factory';
+import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
 import type {
   ICacheEntrySummary,
   ICachedDocument,
@@ -625,5 +627,12 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
       this.projectPermissions.get(projectId || 'default-workspace')?.delete(permissionKey);
     }
     return this.listPermissions(projectId);
+  }
+
+  /**
+   * Retorna o catálogo oficial de ferramentas gerado a partir dos registradores reais do Extract.
+   */
+  public async listToolsCatalog(): Promise<IToolDescriptorForUi[]> {
+    return buildDefaultToolsCatalogDescriptors();
   }
 }

@@ -3,6 +3,7 @@ import type {
   IAgentDescriptor,
   IAgentTablePatchSummary,
 } from '../../features/agent-chat/domain/agent-chat.interface';
+import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
 import type {
   ICacheEntrySummary,
   ICachedDocument,
@@ -180,5 +181,12 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
     projectId?: string,
   ): Promise<IPermissionSnapshot> {
     return this.bridge.revokePermission(permissionKey, scope, projectId);
+  }
+
+  /**
+   * Consulta no Main Process o catálogo vivo de ferramentas registradas para o Índice de Ajuda.
+   */
+  public async listToolsCatalog(): Promise<IToolDescriptorForUi[]> {
+    return this.bridge.listToolsCatalog();
   }
 }

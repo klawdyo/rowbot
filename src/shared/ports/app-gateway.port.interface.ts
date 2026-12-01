@@ -2,6 +2,7 @@ import type {
   IAgentDescriptor,
   IAgentTablePatchSummary,
 } from '../../features/agent-chat/domain/agent-chat.interface';
+import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
 import type {
   ICacheEntrySummary,
   ICachedDocument,
@@ -58,4 +59,5 @@ export interface IAppGatewayPort {
     scope: PermissionGrantScope,
     projectId?: string,
   ): Promise<IPermissionSnapshot>;
+  listToolsCatalog(): Promise<IToolDescriptorForUi[]>;
 }

@@ -68,6 +68,9 @@ function exposeExtractBridge(): void {
     revokePermission(permissionKey, scope, projectId) {
       return ipcRenderer.invoke('extract:revoke-permission', permissionKey, scope, projectId);
     },
+    listToolsCatalog() {
+      return ipcRenderer.invoke('extract:list-tools-catalog');
+    },
   };
 
   // Publica a API isolada no escopo global do renderer

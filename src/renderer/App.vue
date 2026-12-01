@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import packageInfo from '../../package.json';
 import {
   AlertCircle,
   Bot,
   CheckCircle2,
   FileText,
+  HelpCircle,
   Home,
   Layers,
   Palette,
@@ -17,6 +18,8 @@ import {
 } from '@lucide/vue';
 import { useAgentChatStore } from '../features/agent-chat/store/use-agent-chat-store';
 import AgentChatPanel from '../features/agent-chat/ui/AgentChatPanel.vue';
+import { useToolsHelpStore } from '../features/agent-tools/store/use-tools-help-store';
+import ToolsHelpDrawer from '../features/agent-tools/ui/ToolsHelpDrawer.vue';
 import { useWorkspaceStore } from '../features/table-workspace/store/use-workspace-store';
 import ExplorerSidebar from '../features/table-workspace/ui/ExplorerSidebar.vue';
 import TableReviewView from '../features/table-workspace/ui/TableReviewView.vue';
@@ -29,16 +32,36 @@ import ExportDrawer from '../features/xls-export/ui/ExportDrawer.vue';
 const workspaceStore = useWorkspaceStore();
 const themeStore = useThemeStore();
 const chatStore = useAgentChatStore();
+const toolsHelpStore = useToolsHelpStore();
 
 const globalDragCounter = ref<number>(0);
 // Detecta execução dentro do Electron para reservar o espaço dos botões nativos Minimizar/Maximizar/Fechar
 const isElectronRuntime = typeof window !== 'undefined' && Boolean(window.extractApi);
 
 /**
- * Carrega os projetos recentes persistidos em ~/.extract/ ao montar a aplicação.
+ * Abre ou alterna o Índice de Ajuda de Ferramentas do Modelo ao pressionar a tecla F1.
+ */
+function handleGlobalKeydown(event: KeyboardEvent): void {
+  // Captura F1 para abrir o Índice de Ajuda estilo VS Code / IDE
+  if (event.key === 'F1') {
+    event.preventDefault();
+    void handleToggleHelpDrawer();
+  }
+}
+
+/**
+ * Carrega os projetos recentes persistidos em ~/.extract/ e registra o atalho F1 ao montar a aplicação.
  */
 onMounted(async () => {
+  window.addEventListener('keydown', handleGlobalKeydown);
   await workspaceStore.loadRecentEntries();
+});
+
+/**
+ * Remove ouvintes globais de teclado ao desmontar a aplicação.
+ */
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown);
 });
 
 /**
@@ -101,6 +124,14 @@ function handleProjectTabMiddleClick(entryId: string, event: MouseEvent): void {
  */
 function handleToggleAppearancePanel(): void {
   themeStore.setLogoGalleryOpen(!themeStore.logoGalleryOpen);
+}
+
+/**
+ * Alterna o Índice de Ajuda das ferramentas do modelo e permissões cruas.
+ */
+async function handleToggleHelpDrawer(): Promise<void> {
+  const activeProjectId = workspaceStore.activeDocument?.projectId ?? workspaceStore.activeDocument?.summary.id;
+  await toolsHelpStore.toggleDrawer(activeProjectId);
 }
 </script>
 
@@ -196,6 +227,17 @@ function handleToggleAppearancePanel(): void {
         <button
           type="button"
           class="title-icon-btn"
+          :class="{ 'is-active': toolsHelpStore.drawerOpen }"
+          title="Ajuda e Índice de Ferramentas do Modelo (F1)"
+          aria-label="Abrir Ajuda e Ferramentas do Modelo"
+          @click="handleToggleHelpDrawer"
+        >
+          <HelpCircle :size="15" :stroke-width="1.75" />
+        </button>
+
+        <button
+          type="button"
+          class="title-icon-btn"
           :class="{ 'is-active': themeStore.logoGalleryOpen }"
           title="Tema (Claro / Escuro) e Cor da Logo"
           aria-label="Abrir opções de tema e cor da logo"
@@ -269,8 +311,19 @@ function handleToggleAppearancePanel(): void {
           <button
             type="button"
             class="activity-btn"
-            title="Comparar opções de logo"
-            aria-label="Comparar opções de logo"
+            :class="{ 'is-active': toolsHelpStore.drawerOpen }"
+            title="Ajuda e Ferramentas do Modelo (F1)"
+            aria-label="Ajuda e Ferramentas do Modelo"
+            @click="handleToggleHelpDrawer"
+          >
+            <HelpCircle :size="18" :stroke-width="1.75" />
+          </button>
+
+          <button
+            type="button"
+            class="activity-btn"
+            title="Tema (Claro / Escuro) e Cor da Logo"
+            aria-label="Tema e Cor da Logo"
             @click="themeStore.setLogoGalleryOpen(true)"
           >
             <Palette :size="18" :stroke-width="1.75" />
@@ -367,9 +420,10 @@ function handleToggleAppearancePanel(): void {
       </div>
     </div>
 
-    <!-- Drawers de Exportação e Galeria da Logo -->
+    <!-- Drawers de Exportação, Aparência e Ajuda/Ferramentas -->
     <ExportDrawer />
     <LogoGalleryPanel />
+    <ToolsHelpDrawer />
   </div>
 </template>
 

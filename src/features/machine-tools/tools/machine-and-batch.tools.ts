@@ -1,9 +1,30 @@
-import path from 'node:path';
 import type { IToolRegistryPort } from '../../agent-tools/ports/tool-registry.port.interface';
 import type { HeuristicProfile } from '../../pdf-extraction/domain/pdf-token.interface';
 import { extractShellPermissionKeys } from '../../permissions/domain/permission-key.extractor';
 import type { IExtractProjectSummary } from '../../projects/domain/extract-project.interface';
 import type { IMachineAndBatchToolsDeps } from './machine-and-batch-tools-deps.interface';
+
+/**
+ * Extrai o nome base de um caminho de arquivo ou pasta de forma independente de sistema operacional.
+ */
+function getPathBaseName(targetPath: string, stripExtension = false): string {
+  // Normaliza separadores Windows/POSIX e obtém o último segmento não vazio
+  const segments = targetPath.replace(/[\\/]+$/, '').split(/[\\/]/);
+  const rawName = segments[segments.length - 1] ?? targetPath;
+  if (!stripExtension) {
+    return rawName;
+  }
+  return rawName.replace(/\.[^.]+$/, '');
+}
+
+/**
+ * Extrai o nome da pasta pai de um caminho de arquivo de forma independente de sistema operacional.
+ */
+function getParentFolderName(targetPath: string): string {
+  // Obtém o penúltimo segmento do caminho como nome amigável padrão de projeto
+  const segments = targetPath.replace(/[\\/]+$/, '').split(/[\\/]/);
+  return segments.length >= 2 ? segments[segments.length - 2] : 'Projeto PDF';
+}
 
 /**
  * Registra no catálogo central as ferramentas de sistema de arquivos, terminal com chave crua e extração em lote de pastas.
@@ -208,7 +229,7 @@ export function registerMachineAndBatchTools(
       let resolvedProjectId = args.projectId ? String(args.projectId) : '';
       if (!resolvedProjectId) {
         const created = await deps.projectRepository.createProject(
-          args.projectName ? String(args.projectName) : path.basename(path.dirname(pdfPaths[0])),
+          args.projectName ? String(args.projectName) : getParentFolderName(pdfPaths[0]),
         );
         resolvedProjectId = created.summary.projectId;
       }
@@ -292,7 +313,7 @@ export function registerMachineAndBatchTools(
 
       // Modo A: Todos os PDFs consolidados em um único projeto multi-arquivo
       if (args.mode === 'single-project') {
-        const baseName = args.projectName ? String(args.projectName) : path.basename(directoryPath);
+        const baseName = args.projectName ? String(args.projectName) : getPathBaseName(directoryPath);
         const container = await deps.projectRepository.createProject(baseName);
         let latestSummary = container.summary;
 
@@ -309,7 +330,7 @@ export function registerMachineAndBatchTools(
       } else {
         // Modo B: Cada PDF gera um projeto independente em ~/.extract/projects/
         for (const pdfPath of pdfPaths) {
-          const projectTitle = path.basename(pdfPath, path.extname(pdfPath));
+          const projectTitle = getPathBaseName(pdfPath, true);
           const created = await deps.projectRepository.createProject(projectTitle);
           const extraction = await deps.pdfExtractUseCase.executeFromPath(pdfPath, profile);
           const { project } = await deps.projectRepository.addPdfFileToProject(

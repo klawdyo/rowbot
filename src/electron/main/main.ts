@@ -3,7 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme } from 'electron';
 import { AgyCliRunnerAdapter } from '../../features/agent-chat/adapters/agy-cli-runner.adapter';
 import type { IAgentDescriptor } from '../../features/agent-chat/domain/agent-chat.interface';
+import { createFullToolRegistry } from '../../features/agent-tools/application/default-tools-catalog.factory';
 import { HomeDirectoryCacheAdapter } from '../../features/cache-storage/adapters/home-directory-cache.adapter';
+import { NodeFilesystemAdapter } from '../../features/machine-tools/adapters/node-filesystem.adapter';
+import { SafeShellCommandAdapter } from '../../features/machine-tools/adapters/safe-shell-command.adapter';
 import { PdfjsReaderAdapter } from '../../features/pdf-extraction/adapters/pdfjs-reader.adapter';
 import { ExtractPdfTablesUseCase } from '../../features/pdf-extraction/application/extract-pdf-tables.use-case';
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
@@ -16,6 +19,7 @@ import type {
   BrandAccentPalette,
   ThemeMode,
 } from '../../features/theme-and-branding/domain/brand-theme.interface';
+import { FetchWebSearchAdapter } from '../../features/web-tools/adapters/fetch-web-search.adapter';
 import { ExcelJsWriterAdapter } from '../../features/xls-export/adapters/exceljs-writer.adapter';
 import { ExportTableSpreadsheetUseCase } from '../../features/xls-export/application/export-table-spreadsheet.use-case';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
@@ -96,6 +100,32 @@ function registerExtractIpcHandlers(): void {
   );
   const xlsxExportUseCase = new ExportTableSpreadsheetUseCase(new ExcelJsWriterAdapter());
   const agentRunner = new AgyCliRunnerAdapter();
+  const toolRegistry = createFullToolRegistry(
+    {
+      getActiveTable: () => null,
+      getActiveDocument: () => null,
+      saveActiveTable: async () => undefined,
+      exportTableToXlsx: (tbl, opts, outPath) =>
+        xlsxExportUseCase.exportSingleTableToFile(tbl, opts, outPath),
+      listProjects: () => projectRepository.listProjects(),
+      createProject: (name) => projectRepository.createProject(name),
+      listRecentCacheEntries: () => cacheRepository.listRecentEntries(),
+      reprocessCachedEntry: async (entryId, profile) => {
+        const cachedPdfPath = cacheRepository.getCachedPdfPath(entryId);
+        const extraction = await pdfExtractUseCase.executeFromPath(cachedPdfPath, profile);
+        return cacheRepository.saveExtractionFromPdfPath(cachedPdfPath, extraction);
+      },
+    },
+    {
+      filesystem: new NodeFilesystemAdapter(),
+      shell: new SafeShellCommandAdapter(),
+      pdfExtractUseCase,
+      projectRepository,
+    },
+    {
+      webSearch: new FetchWebSearchAdapter(),
+    },
+  );
 
   // Sincroniza tema claro/escuro e paleta da logo com o titleBarOverlay e ícone nativo do Electron
   ipcMain.handle(
@@ -269,6 +299,11 @@ function registerExtractIpcHandlers(): void {
       return permissionPolicy.revokePermission(permissionKey, scope, projectId);
     },
   );
+
+  // Expõe os metadados vivos de todas as ferramentas registradas para o Índice de Ajuda
+  ipcMain.handle('extract:list-tools-catalog', async () => {
+    return toolRegistry.listDescriptors();
+  });
 }
 
 /**
