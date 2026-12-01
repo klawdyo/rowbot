@@ -1,6 +1,6 @@
 {
   "name": "extract",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Aplicativo desktop Electron + Vue para extracao e auditoria de tabelas em PDF",
   "main": "index.js",
   "scripts": {
@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "extract": "tsx src/cli/extract-pdf-to-xlsx.ts"
   },
   "keywords": [],
   "type": "module",
