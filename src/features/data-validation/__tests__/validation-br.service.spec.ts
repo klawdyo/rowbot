@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { ValidateTableColumnsUseCase } from '../application/validate-table-columns.use-case';
 import {
   auditTableColumns,
   classifyColumnSemanticType,
   validateCellValue,
 } from '../domain/validation-br.service';
 import type {
+  IExtractedTable,
   ITableColumn,
   ITableRow,
 } from '../../pdf-extraction/domain/extracted-table.interface';
@@ -76,5 +78,66 @@ describe('validation-br.service', () => {
 
     // Verifica que um valor válido de CPF não gera inconsistência
     expect(validateCellValue('row-1', 'cpf', 'cpf', '529.982.247-25')).toBeNull();
+  });
+
+  it('classifies headerless columns, handles leading-zero CPFs, +55 phones and empty tables', () => {
+    // Colunas sem cabeçalho explícito ("Coluna 1", "Coluna 2")
+    expect(
+      classifyColumnSemanticType('Coluna 1', ['01234567890', '52998224725', '11144477735']).semanticType,
+    ).toBe('cpf');
+    expect(
+      classifyColumnSemanticType('Coluna 2', ['+55 (84) 99912-3456', '+55 11 98765-4321']).semanticType,
+    ).toBe('phone');
+    expect(classifyColumnSemanticType('Coluna 3', ['', '   ', '']).semanticType).toBe('generic');
+
+    // Telefone com DDI +55 deve ser aceito na validação
+    expect(validateCellValue('r1', 'c1', 'phone', '+55 (84) 99912-3456')).toBeNull();
+  });
+
+  it('prefers Phone when almost the whole column is valid phones even if some collide with CPF mod-11 (D06)', () => {
+    // 4 telefones válidos de 11 dígitos onde 2 coincidem com DV de CPF (84991234573, 11987654374)
+    // e 2 não são CPFs válidos (84999123456, 84988776655) -> 100% telefone vs 50% CPF
+    const result = classifyColumnSemanticType('Coluna 1', [
+      '84999123456',
+      '84988776655',
+      '84991234573',
+      '11987654374',
+    ]);
+    expect(result.semanticType).toBe('phone');
+  });
+
+  it('runs ValidateTableColumnsUseCase on extracted and edited tables', () => {
+    const useCase = new ValidateTableColumnsUseCase();
+    const emptyTable: IExtractedTable = {
+      id: 't-empty',
+      name: 'Vazia',
+      pageRange: { start: 1, end: 1 },
+      columns: [{ id: 'c1', header: 'Coluna 1', semanticType: 'generic', confidence: 0 }],
+      rows: [],
+      issues: [],
+    };
+    const auditedEmpty = useCase.classifyAndAuditTable(emptyTable);
+    expect(auditedEmpty.issues).toEqual([]);
+    expect(auditedEmpty.columns[0].semanticType).toBe('generic');
+
+    const table: IExtractedTable = {
+      id: 't-1',
+      name: 'Contatos',
+      pageRange: { start: 1, end: 1 },
+      columns: [{ id: 'c1', header: 'Coluna 1', semanticType: 'generic', confidence: 0 }],
+      rows: [
+        { id: 'r1', sourcePage: 1, cells: { c1: '52998224725' } },
+        { id: 'r2', sourcePage: 1, cells: { c1: '12345678900' } },
+      ],
+      issues: [],
+    };
+    const classified = useCase.classifyAndAuditTable(table);
+    expect(classified.columns[0].semanticType).toBe('cpf');
+    expect(classified.issues).toHaveLength(1);
+
+    // Simula edição inline corrigindo a célula inválida e reauditando
+    classified.rows[1].cells.c1 = '11144477735';
+    const reaudited = useCase.reauditTable(classified);
+    expect(reaudited.issues).toHaveLength(0);
   });
 });

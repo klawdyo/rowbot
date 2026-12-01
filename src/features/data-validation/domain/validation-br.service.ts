@@ -9,6 +9,19 @@ import type {
 } from '../../pdf-extraction/domain/extracted-table.interface';
 
 /**
+ * Normaliza telefones com DDI +55/55 para validação compatível com isPhone do validation-br.
+ */
+function normalizePhoneCandidate(rawValue: string): string {
+  const trimmed = rawValue.trim();
+  const digits = trimmed.replace(/\D/g, '');
+  // Remove DDI 55 quando o número possui 12 ou 13 dígitos (55 + DDD + 8/9 dígitos)
+  if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
+    return digits.slice(2);
+  }
+  return trimmed;
+}
+
+/**
  * Valida uma célula individual de acordo com o tipo semântico atribuído à coluna usando validation-br.
  */
 export function validateCellValue(
@@ -66,9 +79,9 @@ export function validateCellValue(
     return null;
   }
 
-  // Valida telefone brasileiro (DDD + número fixo ou celular) via isPhone do validation-br
+  // Valida telefone brasileiro (DDD + número fixo ou celular, com suporte a DDI +55) via isPhone
   if (columnType === 'phone') {
-    if (!isPhone(trimmedValue)) {
+    if (!isPhone(normalizePhoneCandidate(trimmedValue))) {
       return {
         rowId,
         columnId,
@@ -137,7 +150,7 @@ export function classifyColumnSemanticType(
   // Calcula proporção de correspondências válidas para cada validador do validation-br
   const emailValidCount = nonEmptyValues.filter((val) => isEmail(val)).length;
   const cpfValidCount = nonEmptyValues.filter((val) => isCPF(val)).length;
-  const phoneValidCount = nonEmptyValues.filter((val) => isPhone(val)).length;
+  const phoneValidCount = nonEmptyValues.filter((val) => isPhone(normalizePhoneCandidate(val))).length;
 
   const emailRatio = emailValidCount / nonEmptyValues.length;
   const cpfRatio = cpfValidCount / nonEmptyValues.length;
@@ -160,6 +173,11 @@ export function classifyColumnSemanticType(
     normalizedHeader.includes('whats')
       ? 0.2
       : 0);
+
+  // Regra D06: se quase toda a coluna for telefone válido e superar claramente CPF, prevalece Telefone
+  if (phoneRatio >= 0.7 && phoneScore > cpfScore + 0.15 && phoneScore >= emailScore) {
+    return { semanticType: 'phone', confidence: Math.min(1, Number(phoneScore.toFixed(2))) };
+  }
 
   // Prioriza CPF sobre telefone quando há forte taxa real de CPFs válidos no módulo 11
   if (cpfRatio >= 0.45 && cpfScore >= emailScore) {
