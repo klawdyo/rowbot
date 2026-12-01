@@ -1,0 +1,203 @@
+import { isCPF, isEmail, isPhone } from 'validation-br';
+import type {
+  ICellValidationIssue,
+  SemanticColumnType,
+} from './cell-validation-issue.interface';
+import type {
+  ITableColumn,
+  ITableRow,
+} from '../../pdf-extraction/domain/extracted-table.interface';
+
+/**
+ * Valida uma célula individual de acordo com o tipo semântico atribuído à coluna usando validation-br.
+ */
+export function validateCellValue(
+  rowId: string,
+  columnId: string,
+  columnType: SemanticColumnType,
+  rawValue: string,
+): ICellValidationIssue | null {
+  // Ignora colunas genéricas que não possuem regra semântica obrigatória
+  if (columnType === 'generic') {
+    return null;
+  }
+
+  // Normaliza espaços nas extremidades antes de checar conteúdo vazio
+  const trimmedValue = rawValue.trim();
+  if (!trimmedValue) {
+    // Sinaliza célula vazia dentro de uma coluna semântica identificada
+    return {
+      rowId,
+      columnId,
+      columnType,
+      code: 'EMPTY_TYPED_VALUE',
+      message: `Valor ausente na coluna de ${formatSemanticLabel(columnType)}.`,
+      rawValue,
+    };
+  }
+
+  // Valida CPF utilizando o algoritmo oficial de dígitos verificadores do validation-br
+  if (columnType === 'cpf') {
+    if (!isCPF(trimmedValue)) {
+      return {
+        rowId,
+        columnId,
+        columnType,
+        code: 'INVALID_CPF',
+        message: 'CPF inválido segundo validation-br (dígitos verificadores ou formato incorreto).',
+        rawValue,
+      };
+    }
+    return null;
+  }
+
+  // Valida endereço de e-mail utilizando isEmail do pacote validation-br
+  if (columnType === 'email') {
+    if (!isEmail(trimmedValue)) {
+      return {
+        rowId,
+        columnId,
+        columnType,
+        code: 'INVALID_EMAIL',
+        message: 'E-mail inválido segundo validation-br (formato ou domínio incorreto).',
+        rawValue,
+      };
+    }
+    return null;
+  }
+
+  // Valida telefone brasileiro (DDD + número fixo ou celular) via isPhone do validation-br
+  if (columnType === 'phone') {
+    if (!isPhone(trimmedValue)) {
+      return {
+        rowId,
+        columnId,
+        columnType,
+        code: 'INVALID_PHONE',
+        message: 'Telefone brasileiro inválido segundo validation-br (verifique DDD e dígitos).',
+        rawValue,
+      };
+    }
+    return null;
+  }
+
+  // Retorno defensivo para qualquer outro estado não mapeado
+  return null;
+}
+
+/**
+ * Audita todas as células das colunas tipadas de uma tabela e retorna a lista completa de inconsistências.
+ */
+export function auditTableColumns(
+  columns: ITableColumn[],
+  rows: ITableRow[],
+): ICellValidationIssue[] {
+  // Inicializa o acumulador de inconsistências encontradas na tabela
+  const detectedIssues: ICellValidationIssue[] = [];
+
+  // Percorre cada linha da tabela em ordem cronológica
+  for (const row of rows) {
+    // Avalia cada coluna da linha atual conforme seu tipo semântico
+    for (const column of columns) {
+      const cellValue = row.cells[column.id] ?? '';
+      const issue = validateCellValue(
+        row.id,
+        column.id,
+        column.semanticType,
+        cellValue,
+      );
+      if (issue) {
+        // Registra a inconsistência encontrada para destaque na interface
+        detectedIssues.push(issue);
+      }
+    }
+  }
+
+  // Retorna todas as inconsistências detectadas na auditoria
+  return detectedIssues;
+}
+
+/**
+ * Classifica automaticamente o tipo semântico de uma coluna analisando o cabeçalho e a densidade de valores válidos.
+ */
+export function classifyColumnSemanticType(
+  header: string,
+  values: string[],
+): { semanticType: SemanticColumnType; confidence: number } {
+  // Filtra apenas valores não vazios para calcular a taxa real de correspondência
+  const nonEmptyValues = values
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+
+  // Retorna genérico quando não existem dados preenchidos na coluna
+  if (nonEmptyValues.length === 0) {
+    return { semanticType: 'generic', confidence: 0 };
+  }
+
+  // Calcula proporção de correspondências válidas para cada validador do validation-br
+  const emailValidCount = nonEmptyValues.filter((val) => isEmail(val)).length;
+  const cpfValidCount = nonEmptyValues.filter((val) => isCPF(val)).length;
+  const phoneValidCount = nonEmptyValues.filter((val) => isPhone(val)).length;
+
+  const emailRatio = emailValidCount / nonEmptyValues.length;
+  const cpfRatio = cpfValidCount / nonEmptyValues.length;
+  const phoneRatio = phoneValidCount / nonEmptyValues.length;
+
+  // Normaliza o texto do cabeçalho para aplicar reforço semântico quando o título for explícito
+  const normalizedHeader = header
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const emailScore =
+    emailRatio + (normalizedHeader.includes('email') || normalizedHeader.includes('e-mail') ? 0.2 : 0);
+  const cpfScore = cpfRatio + (normalizedHeader.includes('cpf') ? 0.2 : 0);
+  const phoneScore =
+    phoneRatio +
+    (normalizedHeader.includes('telefone') ||
+    normalizedHeader.includes('celular') ||
+    normalizedHeader.includes('fone') ||
+    normalizedHeader.includes('whats')
+      ? 0.2
+      : 0);
+
+  // Prioriza CPF sobre telefone quando há forte taxa real de CPFs válidos no módulo 11
+  if (cpfRatio >= 0.45 && cpfScore >= emailScore) {
+    return { semanticType: 'cpf', confidence: Math.min(1, Number(cpfScore.toFixed(2))) };
+  }
+
+  // Classifica como e-mail quando supera o limiar mínimo de confiança
+  if (emailRatio >= 0.5 || (emailRatio >= 0.3 && emailScore >= 0.5)) {
+    return { semanticType: 'email', confidence: Math.min(1, Number(emailScore.toFixed(2))) };
+  }
+
+  // Classifica como telefone quando atende à proporção mínima sem conflitar com CPF
+  if (phoneRatio >= 0.5 || (phoneRatio >= 0.3 && phoneScore >= 0.5)) {
+    return { semanticType: 'phone', confidence: Math.min(1, Number(phoneScore.toFixed(2))) };
+  }
+
+  // Classifica como CPF caso tenha menor densidade válida mas cabeçalho explícito de CPF
+  if (cpfRatio >= 0.3 && cpfScore >= 0.5) {
+    return { semanticType: 'cpf', confidence: Math.min(1, Number(cpfScore.toFixed(2))) };
+  }
+
+  // Mantém a coluna como texto genérico quando nenhum tipo semântico atinge confiança suficiente
+  return { semanticType: 'generic', confidence: 0 };
+}
+
+/**
+ * Formata o rótulo humano em português para um tipo semântico de coluna.
+ */
+export function formatSemanticLabel(columnType: SemanticColumnType): string {
+  // Mapeia cada identificador interno em inglês para o rótulo exibido ao usuário
+  switch (columnType) {
+    case 'email':
+      return 'E-mail';
+    case 'cpf':
+      return 'CPF';
+    case 'phone':
+      return 'Telefone';
+    default:
+      return 'Texto';
+  }
+}
