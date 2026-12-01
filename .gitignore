@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-electron/
+out/
+release/
+
+# Test and coverage
+coverage/
+
+# Environment & OS
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Impeccable runtime artifacts (keep config, DESIGN.md, PRODUCT.md, design.json, surfaces)
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/config.local.json
+.impeccable/build/
+
+# Logs
+*.log
+npm-debug.log*
