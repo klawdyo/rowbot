@@ -34,6 +34,7 @@ O fluxo **arrastar PDF → tabelas extraídas e auditadas → `.xlsx`** funciona
 | T17 Ajuda | Concluída | Reverificar visual; atualizar `DESIGN.md` |
 | T18 Polimento UI | Concluída | Usuário deve confirmar hover nativo no Windows |
 | T19 Centralização/Animações/Toasts | Pendente | Drawer unificado animado, centralização UI, animações chat/processo, toasts e export só da aba |
+| T20 Importar Excel/CSV | Pendente | Porta única `ITabularFileReaderPort` com adaptadores PDF, Excel (aba→tabela, só dados) e CSV |
 | T10 E2E | Em andamento | Falta E2E Electron real e empacotamento |
 
 Detalhes e checklists em cada `.tasks/NN-*.md` (seção **Status Consolidado**).
