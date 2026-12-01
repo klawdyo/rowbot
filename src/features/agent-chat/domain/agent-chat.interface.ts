@@ -50,6 +50,19 @@ export interface IAgentTablePatchSummary {
 }
 
 /**
+ * Descreve uma solicitação de aprovação crua para ferramenta de máquina, terminal ou internet.
+ */
+export interface IToolPermissionPromptState {
+  requestId: string;
+  toolId: string;
+  toolTitle: string;
+  permissionKeys: string[];
+  previewAction: string;
+  projectId?: string;
+  status: 'pending' | 'once' | 'project' | 'machine' | 'denied';
+}
+
+/**
  * Representa uma mensagem trocada no painel inferior de chat com diferenciação visual por papel.
  */
 export interface IChatMessage {
@@ -59,5 +72,6 @@ export interface IChatMessage {
   timestamp: string;
   steps?: IChatExecutionStep[];
   consentRequest?: ICloudConsentRequest;
+  permissionPrompt?: IToolPermissionPromptState;
   patch?: IAgentTablePatchSummary;
 }

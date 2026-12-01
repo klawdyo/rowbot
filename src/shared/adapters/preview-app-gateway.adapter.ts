@@ -15,6 +15,10 @@ import type {
   ITableColumn,
   ITableRow,
 } from '../../features/pdf-extraction/domain/extracted-table.interface';
+import type {
+  IPermissionSnapshot,
+  PermissionGrantScope,
+} from '../../features/permissions/domain/permission-rule.interface';
 import type { IProjectPdfFileRecord } from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 import type { IAppGatewayPort } from '../ports/app-gateway.port.interface';
@@ -313,6 +317,9 @@ function createPreviewDocuments(): Record<string, ICachedDocument> {
  */
 export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   private readonly documents: Record<string, ICachedDocument>;
+  private readonly machinePermissions = new Set<string>();
+  private readonly projectPermissions = new Map<string, Set<string>>();
+  private readonly oncePermissions = new Set<string>();
 
   /**
    * Inicializa o adaptador de prévia carregando os documentos sintéticos auditados.
@@ -565,5 +572,58 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
     return {
       reply: `Executado via ${agent.label} (--dangerously-skip-permissions). Comando "${prompt}" concluído: nenhuma célula inconsistente pendente na tabela ativa.`,
     };
+  }
+
+  /**
+   * Lista permissões cruas ativas em memória para demonstração no navegador.
+   */
+  public async listPermissions(projectId?: string): Promise<IPermissionSnapshot> {
+    const projectSet = projectId ? this.projectPermissions.get(projectId) : undefined;
+    return {
+      machineKeys: Array.from(this.machinePermissions),
+      projectKeys: projectSet ? Array.from(projectSet) : [],
+      onceKeys: Array.from(this.oncePermissions),
+    };
+  }
+
+  /**
+   * Concede chaves cruas de permissão no escopo indicado durante o preview em navegador.
+   */
+  public async grantPermissions(
+    permissionKeys: string[],
+    scope: PermissionGrantScope,
+    projectId?: string,
+  ): Promise<IPermissionSnapshot> {
+    for (const key of permissionKeys) {
+      if (scope === 'machine') {
+        this.machinePermissions.add(key);
+      } else if (scope === 'once') {
+        this.oncePermissions.add(key);
+      } else if (scope === 'project') {
+        const id = projectId || 'default-workspace';
+        const set = this.projectPermissions.get(id) ?? new Set<string>();
+        set.add(key);
+        this.projectPermissions.set(id, set);
+      }
+    }
+    return this.listPermissions(projectId);
+  }
+
+  /**
+   * Revoga uma chave crua de permissão previamente concedida no preview em navegador.
+   */
+  public async revokePermission(
+    permissionKey: string,
+    scope: PermissionGrantScope,
+    projectId?: string,
+  ): Promise<IPermissionSnapshot> {
+    if (scope === 'machine') {
+      this.machinePermissions.delete(permissionKey);
+    } else if (scope === 'once') {
+      this.oncePermissions.delete(permissionKey);
+    } else if (scope === 'project') {
+      this.projectPermissions.get(projectId || 'default-workspace')?.delete(permissionKey);
+    }
+    return this.listPermissions(projectId);
   }
 }

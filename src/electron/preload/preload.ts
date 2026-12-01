@@ -59,6 +59,15 @@ function exposeExtractBridge(): void {
     runAgentTableCommand(agent, prompt, activeTable) {
       return ipcRenderer.invoke('extract:run-agent-command', agent, prompt, activeTable);
     },
+    listPermissions(projectId) {
+      return ipcRenderer.invoke('extract:list-permissions', projectId);
+    },
+    grantPermissions(permissionKeys, scope, projectId) {
+      return ipcRenderer.invoke('extract:grant-permissions', permissionKeys, scope, projectId);
+    },
+    revokePermission(permissionKey, scope, projectId) {
+      return ipcRenderer.invoke('extract:revoke-permission', permissionKey, scope, projectId);
+    },
   };
 
   // Publica a API isolada no escopo global do renderer

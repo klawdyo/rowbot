@@ -13,6 +13,10 @@ import type {
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
 import type { HeuristicProfile } from '../../features/pdf-extraction/domain/pdf-token.interface';
 import type {
+  IPermissionSnapshot,
+  PermissionGrantScope,
+} from '../../features/permissions/domain/permission-rule.interface';
+import type {
   IExtractProject,
   IExtractProjectSummary,
   IProjectPdfFileRecord,
@@ -57,6 +61,17 @@ export interface IExtractBridge {
     prompt: string,
     activeTable: IExtractedTable,
   ): Promise<{ reply: string; patch?: IAgentTablePatchSummary }>;
+  listPermissions(projectId?: string): Promise<IPermissionSnapshot>;
+  grantPermissions(
+    permissionKeys: string[],
+    scope: PermissionGrantScope,
+    projectId?: string,
+  ): Promise<IPermissionSnapshot>;
+  revokePermission(
+    permissionKey: string,
+    scope: PermissionGrantScope,
+    projectId?: string,
+  ): Promise<IPermissionSnapshot>;
 }
 
 declare global {

@@ -7,6 +7,10 @@ import type {
   ICachedDocument,
 } from '../../features/cache-storage/domain/cache-entry.interface';
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
+import type {
+  IPermissionSnapshot,
+  PermissionGrantScope,
+} from '../../features/permissions/domain/permission-rule.interface';
 import type { IProjectPdfFileRecord } from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 
@@ -43,4 +47,15 @@ export interface IAppGatewayPort {
     prompt: string,
     activeTable: IExtractedTable,
   ): Promise<{ reply: string; patch?: IAgentTablePatchSummary }>;
+  listPermissions(projectId?: string): Promise<IPermissionSnapshot>;
+  grantPermissions(
+    permissionKeys: string[],
+    scope: PermissionGrantScope,
+    projectId?: string,
+  ): Promise<IPermissionSnapshot>;
+  revokePermission(
+    permissionKey: string,
+    scope: PermissionGrantScope,
+    projectId?: string,
+  ): Promise<IPermissionSnapshot>;
 }

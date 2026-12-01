@@ -8,6 +8,9 @@ import { PdfjsReaderAdapter } from '../../features/pdf-extraction/adapters/pdfjs
 import { ExtractPdfTablesUseCase } from '../../features/pdf-extraction/application/extract-pdf-tables.use-case';
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
 import type { HeuristicProfile } from '../../features/pdf-extraction/domain/pdf-token.interface';
+import { HomeDirectoryPermissionAdapter } from '../../features/permissions/adapters/home-directory-permission.adapter';
+import { PermissionPolicyService } from '../../features/permissions/application/permission-policy.service';
+import type { PermissionGrantScope } from '../../features/permissions/domain/permission-rule.interface';
 import { HomeDirectoryProjectAdapter } from '../../features/projects/adapters/home-directory-project.adapter';
 import type {
   BrandAccentPalette,
@@ -87,6 +90,10 @@ function registerExtractIpcHandlers(): void {
   const pdfExtractUseCase = new ExtractPdfTablesUseCase(new PdfjsReaderAdapter());
   const cacheRepository = new HomeDirectoryCacheAdapter();
   const projectRepository = new HomeDirectoryProjectAdapter();
+  const permissionPolicy = new PermissionPolicyService(
+    new HomeDirectoryPermissionAdapter(),
+    projectRepository,
+  );
   const xlsxExportUseCase = new ExportTableSpreadsheetUseCase(new ExcelJsWriterAdapter());
   const agentRunner = new AgyCliRunnerAdapter();
 
@@ -239,6 +246,27 @@ function registerExtractIpcHandlers(): void {
     'extract:run-agent-command',
     async (_event, agent: IAgentDescriptor, prompt: string, activeTable: IExtractedTable) => {
       return agentRunner.runTableCommand(agent, prompt, activeTable);
+    },
+  );
+
+  // Lista permissões cruas ativas nos escopos máquina, projeto e uma vez
+  ipcMain.handle('extract:list-permissions', async (_event, projectId?: string) => {
+    return permissionPolicy.getSnapshot(projectId);
+  });
+
+  // Concede uma ou mais chaves cruas de permissão no escopo escolhido (once/project/machine)
+  ipcMain.handle(
+    'extract:grant-permissions',
+    async (_event, permissionKeys: string[], scope: PermissionGrantScope, projectId?: string) => {
+      return permissionPolicy.grantPermissions(permissionKeys, scope, projectId);
+    },
+  );
+
+  // Revoga uma chave crua previamente concedida
+  ipcMain.handle(
+    'extract:revoke-permission',
+    async (_event, permissionKey: string, scope: PermissionGrantScope, projectId?: string) => {
+      return permissionPolicy.revokePermission(permissionKey, scope, projectId);
     },
   );
 }

@@ -384,6 +384,54 @@ function handleStartResize(event: MouseEvent): void {
               </div>
             </div>
 
+            <!-- Cartão explícito de permissão crua (uma vez / neste projeto / na máquina / negar) -->
+            <div
+              v-if="msg.permissionPrompt && msg.permissionPrompt.status === 'pending'"
+              class="permission-card"
+              role="alert"
+            >
+              <div class="consent-info">
+                <div class="consent-title-row">
+                  <ShieldAlert :size="15" :stroke-width="2" class="consent-icon" />
+                  <strong>Autorizar {{ msg.permissionPrompt.toolTitle }}?</strong>
+                </div>
+                <p class="consent-details mono-data">
+                  Chave crua: <strong>{{ msg.permissionPrompt.permissionKeys.join(', ') }}</strong> ·
+                  Ação: {{ msg.permissionPrompt.previewAction }}
+                </p>
+              </div>
+              <div class="permission-actions">
+                <button
+                  type="button"
+                  class="perm-btn perm-btn-primary"
+                  @click="chatStore.resolveToolPermission(msg.permissionPrompt.requestId, 'once')"
+                >
+                  Permitir uma vez
+                </button>
+                <button
+                  type="button"
+                  class="perm-btn"
+                  @click="chatStore.resolveToolPermission(msg.permissionPrompt.requestId, 'project')"
+                >
+                  Permitir neste projeto
+                </button>
+                <button
+                  type="button"
+                  class="perm-btn"
+                  @click="chatStore.resolveToolPermission(msg.permissionPrompt.requestId, 'machine')"
+                >
+                  Permitir na máquina
+                </button>
+                <button
+                  type="button"
+                  class="perm-btn perm-btn-deny"
+                  @click="chatStore.resolveToolPermission(msg.permissionPrompt.requestId, 'deny')"
+                >
+                  Negar
+                </button>
+              </div>
+            </div>
+
             <!-- Cartão de patch revisável após retorno do modelo -->
             <div v-if="msg.patch" class="patch-card">
               <div class="patch-info">
@@ -977,5 +1025,59 @@ function handleStartResize(event: MouseEvent): void {
 .send-btn:hover:not(:disabled) {
   background-color: var(--accent-button-hover);
   border-color: var(--accent-button-hover);
+}
+
+.permission-card {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--status-warning-border);
+  background-color: var(--status-warning-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.permission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.perm-btn {
+  padding: 5px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.perm-btn:hover {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.perm-btn-primary {
+  border-color: var(--accent-button-bg);
+  background-color: var(--accent-button-bg);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.perm-btn-primary:hover {
+  background-color: var(--accent-button-hover);
+  border-color: var(--accent-button-hover);
+}
+
+.perm-btn-deny {
+  color: var(--status-error-text);
+  border-color: var(--status-error-border);
+}
+
+.perm-btn-deny:hover {
+  background-color: var(--status-error-bg);
 }
 </style>

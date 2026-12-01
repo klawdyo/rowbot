@@ -4,10 +4,12 @@ import type { ColumnFormatMode } from '../../data-validation/domain/column-forma
 import { matchDeterministicLocalTool } from '../../data-validation/domain/deterministic-column-formatter.service';
 import { formatSemanticLabel } from '../../data-validation/domain/validation-br.service';
 import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-table.interface';
+import type { PermissionDecision } from '../../permissions/domain/permission-rule.interface';
 import { useWorkspaceStore } from '../../table-workspace/store/use-workspace-store';
 import type {
   IAgentDescriptor,
   IChatMessage,
+  IToolPermissionPromptState,
 } from '../domain/agent-chat.interface';
 import { getAppGateway } from '../../../shared/adapters/app-gateway.registry';
 
@@ -303,6 +305,88 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
   }
 
   /**
+   * Registra no chat um cartão interativo de aprovação crua (uma vez / projeto / máquina / negar).
+   */
+  function pushToolPermissionPrompt(promptState: Omit<IToolPermissionPromptState, 'status'>): void {
+    // Expande a altura do painel para garantir que os quatro botões de permissão fiquem visíveis sem corte
+    if (panelHeight.value < 276) {
+      panelHeight.value = 276;
+    }
+
+    messages.value.push({
+      id: `ast-perm-${Date.now()}`,
+      role: 'assistant',
+      timestamp: formatCurrentTime(),
+      steps: [
+        {
+          id: `st-perm-${Date.now()}`,
+          label: `Permissão crua necessária: ${promptState.permissionKeys.join(', ')}`,
+          status: 'blocked',
+          scope: 'local',
+        },
+      ],
+      content: `A ferramenta "${promptState.toolTitle}" requer sua aprovação para a chave crua (${promptState.permissionKeys.join(', ')}).`,
+      permissionPrompt: {
+        ...promptState,
+        status: 'pending',
+      },
+    });
+  }
+
+  /**
+   * Processa a escolha do usuário no cartão de permissão crua e persiste quando for escopo projeto ou máquina.
+   */
+  async function resolveToolPermission(
+    requestId: string,
+    decision: PermissionDecision,
+  ): Promise<void> {
+    const targetMsg = messages.value.find(
+      (msg) => msg.permissionPrompt?.requestId === requestId,
+    );
+    if (!targetMsg?.permissionPrompt) {
+      return;
+    }
+
+    // Caso o usuário negue, encerra a etapa como cancelada sem conceder nenhuma chave
+    if (decision === 'deny') {
+      targetMsg.permissionPrompt.status = 'denied';
+      if (targetMsg.steps) {
+        targetMsg.steps = targetMsg.steps.map((step) =>
+          step.status === 'blocked'
+            ? { ...step, status: 'canceled', label: 'Ação negada pelo usuário' }
+            : step,
+        );
+      }
+      targetMsg.content = `Permissão negada para ${targetMsg.permissionPrompt.permissionKeys.join(', ')}.`;
+      return;
+    }
+
+    // Persiste a aprovação no escopo escolhido (uma vez, projeto ou máquina)
+    await getAppGateway().grantPermissions(
+      targetMsg.permissionPrompt.permissionKeys,
+      decision,
+      targetMsg.permissionPrompt.projectId,
+    );
+    targetMsg.permissionPrompt.status = decision;
+
+    const scopeLabel =
+      decision === 'once'
+        ? 'uma vez'
+        : decision === 'project'
+          ? 'neste projeto'
+          : 'na máquina';
+
+    if (targetMsg.steps) {
+      targetMsg.steps = targetMsg.steps.map((step) =>
+        step.status === 'blocked'
+          ? { ...step, status: 'done', label: `Autorizado (${scopeLabel}): ${targetMsg.permissionPrompt!.permissionKeys.join(', ')}` }
+          : step,
+      );
+    }
+    targetMsg.content = `Permissão concedida (${scopeLabel}) para ${targetMsg.permissionPrompt.permissionKeys.join(', ')}.`;
+  }
+
+  /**
    * Marca um patch do agente como aplicado após o usuário confirmar a atualização na tabela.
    */
   function markPatchApplied(patchId: string): void {
@@ -337,6 +421,8 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
     sendPrompt,
     approveCloudConsent,
     cancelCloudConsent,
+    pushToolPermissionPrompt,
+    resolveToolPermission,
     markPatchApplied,
     clearConversation,
   };

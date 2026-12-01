@@ -8,6 +8,10 @@ import type {
   ICachedDocument,
 } from '../../features/cache-storage/domain/cache-entry.interface';
 import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
+import type {
+  IPermissionSnapshot,
+  PermissionGrantScope,
+} from '../../features/permissions/domain/permission-rule.interface';
 import type { IProjectPdfFileRecord } from '../../features/projects/domain/extract-project.interface';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
 import type { IAppGatewayPort } from '../ports/app-gateway.port.interface';
@@ -147,5 +151,34 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
     const plainTable = JSON.parse(JSON.stringify(activeTable)) as IExtractedTable;
     const plainAgent = JSON.parse(JSON.stringify(agent)) as IAgentDescriptor;
     return this.bridge.runAgentTableCommand(plainAgent, prompt, plainTable);
+  }
+
+  /**
+   * Lista todas as permissões cruas ativas (máquina, projeto e uma vez) via Electron IPC.
+   */
+  public async listPermissions(projectId?: string): Promise<IPermissionSnapshot> {
+    return this.bridge.listPermissions(projectId);
+  }
+
+  /**
+   * Concede uma ou mais chaves cruas de permissão no escopo selecionado pelo usuário.
+   */
+  public async grantPermissions(
+    permissionKeys: string[],
+    scope: PermissionGrantScope,
+    projectId?: string,
+  ): Promise<IPermissionSnapshot> {
+    return this.bridge.grantPermissions(permissionKeys, scope, projectId);
+  }
+
+  /**
+   * Revoga uma chave crua de permissão previamente autorizada.
+   */
+  public async revokePermission(
+    permissionKey: string,
+    scope: PermissionGrantScope,
+    projectId?: string,
+  ): Promise<IPermissionSnapshot> {
+    return this.bridge.revokePermission(permissionKey, scope, projectId);
   }
 }
