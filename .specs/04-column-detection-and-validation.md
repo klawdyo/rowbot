@@ -14,35 +14,34 @@ Toda coluna de uma `IExtractedTable` recebe uma classificação semântica (`Sem
 
 ---
 
-## 2. Regras de Validação por Tipo
+## 2. Regras de Validação por Tipo (`validation-br`)
+
+O pacote npm **`validation-br`** (sempre na versão mais recente via `npm install validation-br`) exporta diretamente os validadores oficiais **`isCPF`**, **`isEmail`** e **`isPhone`**, que são centralizados na feature `data-validation`.
 
 ### 2.1 CPF (`cpf-validator.ts`)
-- **Pacote obrigatório**: `validation-br` (instalado via `npm install validation-br`, sempre versão mais nova).
+- **Validador**: `isCPF` do pacote **`validation-br`**.
 - Fluxo de validação de célula:
   1. Remove espaços em branco nas extremidades (`trim`).
-  2. Se vazio → marca como `EMPTY_VALUE_IN_TYPED_COLUMN` (aviso/inconsistência configurável, sinalizado visualmente).
-  3. Aceita formatos com ou sem máscara (`000.000.000-00` ou `00000000000`) e valida usando a função de validação de CPF do pacote `validation-br`.
+  2. Se vazio → marca como `EMPTY_TYPED_VALUE` (aviso/inconsistência sinalizado visualmente).
+  3. Valida formatos com ou sem máscara (`000.000.000-00` ou `00000000000`) usando `isCPF(trimmedValue)` do pacote `validation-br`.
   4. Se inválido → registra `ICellValidationIssue` com código `INVALID_CPF`, mensagem clara em PT-BR (ex.: *"CPF inválido — dígitos verificadores ou formato incorreto"*) e severidade `'error'`.
 - **Detecção de "quase CPF" (sinal para classificação de coluna)**: valores com 9 a 14 dígitos/pontuação no padrão de CPF que falham no checksum ainda contam como **candidatos de coluna CPF** para que uma coluna com 80% de CPFs válidos e 20% de CPFs digitados errados seja corretamente identificada como coluna de CPF e os 20% errados sejam denunciados!
 
 ### 2.2 Email (`email-validator.ts`)
+- **Validador**: `isEmail` do pacote **`validation-br`**.
 - Fluxo de validação de célula:
   1. Remove espaços nas extremidades.
-  2. Se vazio → `EMPTY_VALUE_IN_TYPED_COLUMN`.
-  3. Verifica ausência de espaços internos e conformidade com expressão pragmática RFC 5322 (`/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/`), além de rejeitar domínios malformados (`..`, ponto no início/fim do domínio).
+  2. Se vazio → `EMPTY_TYPED_VALUE`.
+  3. Valida utilizando `isEmail(trimmedValue)` do pacote `validation-br`.
   4. Se inválido → registra `ICellValidationIssue` com código `INVALID_EMAIL`, mensagem explicativa (ex.: *"E-mail inválido — domínio ou formato incorreto"*) e severidade `'error'`.
 
 ### 2.3 Telefone Brasileiro (`phone-validator.ts`)
+- **Validador**: `isPhone` do pacote **`validation-br`**.
 - Fluxo de validação de célula:
-  1. Remove espaços nas extremidades e extrai apenas dígitos (removendo `+`, `(`, `)`, `-`, `.`, espaços).
-  2. Se começar com `55` e possuir 12 ou 13 dígitos, remove o DDI `55` para validar o número nacional.
-  3. Valida:
-     - **DDD válido** (códigos ANATEL válidos de 2 dígitos: 11–19, 21–22, 24, 27–28, 31–35, 37–38, 41–49, 51, 53–55, 61–69, 71, 73–75, 77, 79, 81–89, 91–99).
-     - **Celular (11 dígitos)**: 3º dígito igual a `9` (ex.: `(84) 99999-8888`).
-     - **Fixo (10 dígitos)**: 3º dígito entre `2` e `5` (ex.: `(84) 3211-4000`).
-     - Rejeita sequências repetidas triviais (ex.: `999999999`).
+  1. Remove espaços nas extremidades.
+  2. Se vazio → `EMPTY_TYPED_VALUE`.
+  3. Valida utilizando `isPhone(trimmedValue)` do pacote `validation-br` (cobrindo DDD brasileiro, celular e fixo com/sem formatação).
   4. Se inválido → registra `ICellValidationIssue` com código `INVALID_PHONE`, mensagem explicativa (ex.: *"Telefone brasileiro inválido — verifique DDD ou quantidade de dígitos"*) e severidade `'error'`.
-  5. Nota sobre `validation-br`: caso a versão instalada do `validation-br` exponha validador compatível de telefone ou documentos adicionais, o adaptador de validação aproveita o pacote de forma centralizada na feature `data-validation`.
 
 ---
 
