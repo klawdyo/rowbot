@@ -1,42 +1,40 @@
-# 07 — Integração com Antigravity CLI (`agy`) e Painel de Chat
+# 07 — Integração com Antigravity CLI (`agy`), Ferramentas Locais e Privacidade
 
-Este documento especifica o painel inferior de chat assistido por IA do **Extract**, integrado diretamente à CLI local **Antigravity (`agy`)** para aplicar alterações sob demanda nas planilhas extraídas.
-
----
-
-## 1. Requisitos de Interface e Experiência
-
-- **Posicionamento**: painel inferior estilo **VS Code Bottom Panel** (recolhível, redimensionável verticalmente por alça drag e alternável via atalho `Ctrl+J` ou botão na barra de status/topo).
-- **Estado inicial sem agente**:
-  - Ao abrir o aplicativo pela primeira vez, **nenhum agente vem selecionado** (`selectedAgent: null`).
-  - O cabeçalho do painel exibe um botão/seletor destacado: **`Selecionar agente...`** (e estado inicial claro orientando o usuário a escolher um agente antes de enviar instruções).
-- **Descoberta dinâmica ao clicar no seletor**:
-  - Ao abrir o seletor de agentes (ou clicar em "Atualizar lista"), o Main Process executa `agy agents` (e, em paralelo ou fallback, `agy models`).
-  - **Cenário 1 — Agentes customizados encontrados (`agy agents` não vazio)**: lista todos os agentes instalados na máquina com nome e identificador para uso com `--agent <id>`.
-  - **Cenário 2 — Nenhum agente customizado instalado (`agy agents` vazio, como verificado na máquina local)**: informa claramente *"Nenhum agente customizado em `agy agents`"* e oferece:
-    - **Agente Padrão do Antigravity (`default`)**, podendo escolher o modelo instalado retornado por `agy models` (ex.: `gemini-4-neon-high`, `claude-sonnet-5-5-medium`, etc. via `--model <id>`).
-  - **Cenário 3 — CLI `agy` ausente no PATH**: exibe diagnóstico acionável sem travar o aplicativo, orientando instalar/configurar `agy` no PATH.
+Este documento especifica o painel inferior de chat do **Extract**, sua hierarquia visual inspirada no Antigravity, o catálogo de **ferramentas locais determinísticas** (sem envio de PII para nuvem) e o **gate explícito de consentimento em nuvem**.
 
 ---
 
-## 2. Protocolo de Execução da CLI (`AgyCliRunnerAdapter`)
+## 1. Linguagem Visual do Chat (Padrão Antigravity)
 
-Toda invocação à CLI roda exclusivamente no **Electron Main Process** através da porta `IAgentRunnerPort` usando `child_process.spawn` (sem `shell: true` com interpolação insegura de prompt):
+O painel inferior diferencia visualmente cada ator da conversa (nunca exibindo usuário, sistema e modelo com o mesmo bloco genérico):
+- **Usuário**: balão limpo **alinhado à direita** (superfície elevada sutil com borda hairline).
+- **Cadeia de pensamento / Execução de ferramentas**: bloco estruturado à esquerda com lista de etapas executadas (ícone de status `check` / `loading`, nome da ferramenta ou passo, duração/escopo e selo `Local · sem envio à nuvem` ou `Nuvem · autorizado`).
+- **Resposta do modelo**: texto limpo alinhado à esquerda logo abaixo da cadeia de execução, acompanhado (quando aplicável) de cartão de ação ou confirmação.
+- **Avisos de sistema**: separador/pílula discreta centralizada (ex.: troca de agente).
 
-### Bandeira Obrigatória de Permissão
-- Conforme requisito explícito do usuário, o aplicativo executa o `agy` com a flag de segurança desativada:
-  ```text
-  agy --dangerously-skip-permissions --print --output-format stream-json [--agent <agentId>] [--model <modelId>] [--conversation <conversationId>] "<prompt>"
-  ```
-- Na UI do painel inferior, um selo informativo discreto indica o modo ativo (`--dangerously-skip-permissions`) para transparência operacional.
+---
 
-### Fluxo Seguro de Manipulação da Planilha Extraída
-1. Quando o usuário pede uma alteração no chat (ex.: *"Padronize todos os CPFs com máscara 000.000.000-00, remova espaços extras nos e-mails e crie uma coluna Primeiro Nome"*):
-   - O caso de uso `RunAgentTableCommandUseCase` grava um snapshot JSON da tabela ativa em `~/.extract/cache/<entry-id>/agent-workdir/table-input.json` (com schema: `columns`, `rows`, `validationIssues`).
-   - Invoca `agy` com `--add-dir <agent-workdir>` (e `cwd` no `agent-workdir`), passando instruções claras para editar `table-output.json` seguindo o schema estrito (ou retornar JSON estruturado conforme `--json-schema`).
-   - Faz streaming em tempo real dos eventos `stream-json` do `stdout` para a UI do painel de chat (via evento IPC `agent:stream-chunk`).
-2. Ao término do turno:
-   - Lê e valida o schema do resultado produzido pelo agente.
-   - Calcula o **resumo de alterações (diff)**: linhas modificadas, colunas adicionadas/removidas/renomeadas e impacto nas inconsistências de Email/CPF/Telefone.
-   - Permite **Aplicar na tabela** (ou aplicação automática com botão **Desfazer alteração do agente** em 1 clique), disparando automaticamente a revalidação completa das colunas (`ValidateTableColumnsUseCase`) e salvando o novo `working-state.json` no cache.
-   - Suporte a **Cancelar execução** (envia `SIGTERM` / encerramento limpo ao processo filho `agy`) e **Limpar conversa** (reinicia `conversationId`).
+## 2. Ferramentas Locais Determinísticas vs. Envio à Nuvem (Privacidade)
+
+### 2.1 Execução Determinística Local (Zero Envio de Dados Sensíveis)
+O modelo/chat conhece o catálogo de ferramentas locais embutidas no aplicativo. Quando o pedido do usuário puder ser resolvido por regra determinística sobre o tipo da coluna, o aplicativo executa **100% localmente** sem enviar linhas ou dados pessoais (CPF, e-mail, telefone, nome) para a nuvem:
+- `format_cpf_column(mode: 'mask' | 'raw' | 'redact')` via `CPF` (`validation-br/cpf`)
+- `format_phone_column(mode: 'mask' | 'mask-country' | 'raw' | 'redact')` via `Phone` (`validation-br/phone`)
+- `format_email_column(mode: 'normalize' | 'redact')` via `Email` (`validation-br/email`)
+- `format_name_column(mode: 'title-case-ptbr')` (iniciais maiúsculas ignorando `de`, `da`, `do`, `das`, `dos`, `e`, etc.)
+
+### 2.2 Gate Explícito de Consentimento para Dados na Nuvem
+Quando o usuário solicita uma correção **não determinística** que exige enviar valores reais da planilha para o modelo em nuvem (por exemplo: corrigir e-mails corrompidos como `diego@@ifrn..br` ou telefones truncados como `(84) 9821`):
+1. O chat **interrompe antes de enviar qualquer dado** e exibe um cartão explícito de confirmação de privacidade:
+   - Informa quantas linhas e quais colunas (incluindo colunas sensíveis como `CPF`, `E-mail`, `Telefone`) serão enviadas à nuvem do modelo selecionado.
+   - Oferece duas ações claras: **[Confirmar envio à nuvem]** e **[Cancelar]**.
+2. Se o usuário cancelar, nenhum dado sai da máquina e a cadeia registra o cancelamento.
+3. Somente após confirmação explícita o comando é enviado ao agente `agy --dangerously-skip-permissions`, devolvendo um patch revisável (`Aplicar na tabela`).
+
+---
+
+## 3. Descoberta de Agentes e Protocolo `agy`
+
+- **Estado inicial**: nenhum agente pré-selecionado (`selectedAgent: null`).
+- **Descoberta sob demanda**: clicar em `Selecionar agente...` consulta `agy agents` com fallback para agente padrão + modelos de `agy models`.
+- **Execução CLI**: `agy --dangerously-skip-permissions --print --output-format stream-json [--agent <id>] [--model <id>]` no Electron Main Process via `IAgentRunnerPort`.

@@ -1,76 +1,56 @@
-# 04 — Detecção Semântica de Colunas e Validação (`validation-br`)
+# 04 — Detecção Semântica de Colunas, Value-Objects (`validation-br`) e Normalização
 
-Este documento especifica como o **Extract** identifica automaticamente colunas de **Email**, **CPF** e **Telefone** em cada tabela extraída e audita inconsistências valor a valor.
-
----
-
-## 1. Tipos Semânticos Suportados
-
-Toda coluna de uma `IExtractedTable` recebe uma classificação semântica (`SemanticColumnType`):
-- `'email'` — Coluna contendo endereços de e-mail.
-- `'cpf'` — Coluna contendo números de CPF brasileiros (validados via pacote npm **`validation-br`**).
-- `'phone'` — Coluna contendo números de telefone brasileiros (fixo ou celular, com ou sem DDI `+55`, DDD e pontuação).
-- `'generic'` — Demais colunas textuais/numéricas não classificadas nos três tipos acima.
+Este documento especifica como o **Extract** identifica automaticamente colunas semânticas em cada tabela extraída, audita inconsistências valor a valor e oferece **formatação determinística local** via Value-Objects do `validation-br` (além da extensibilidade prevista para `@klawdyo/social`).
 
 ---
 
-## 2. Regras de Validação por Tipo (`validation-br`)
+## 1. Tipos Semânticos Suportados (Exibição Limpa na UI)
 
-O pacote npm **`validation-br`** (sempre na versão mais recente via `npm install validation-br`) exporta diretamente os validadores oficiais **`isCPF`**, **`isEmail`** e **`isPhone`**, que são centralizados na feature `data-validation`.
+Na interface, o seletor de tipo da coluna exibe **apenas o tipo semântico** — **nunca** o nome de bibliotecas internas (ex.: exibir `CPF`, `E-mail`, `Telefone`, `Nome`, `Texto`):
 
-### 2.1 CPF (`cpf-validator.ts`)
-- **Validador**: `isCPF` do pacote **`validation-br`**.
-- Fluxo de validação de célula:
-  1. Remove espaços em branco nas extremidades (`trim`).
-  2. Se vazio → marca como `EMPTY_TYPED_VALUE` (aviso/inconsistência sinalizado visualmente).
-  3. Valida formatos com ou sem máscara (`000.000.000-00` ou `00000000000`) usando `isCPF(trimmedValue)` do pacote `validation-br`.
-  4. Se inválido → registra `ICellValidationIssue` com código `INVALID_CPF`, mensagem clara em PT-BR (ex.: *"CPF inválido — dígitos verificadores ou formato incorreto"*) e severidade `'error'`.
-- **Detecção de "quase CPF" (sinal para classificação de coluna)**: valores com 9 a 14 dígitos/pontuação no padrão de CPF que falham no checksum ainda contam como **candidatos de coluna CPF** para que uma coluna com 80% de CPFs válidos e 20% de CPFs digitados errados seja corretamente identificada como coluna de CPF e os 20% errados sejam denunciados!
+- `'name'` — **Nome** (nomes próprios em PT-BR com normalização determinística de iniciais maiúsculas preservando preposições).
+- `'email'` — **E-mail** (validado e normalizado via Value-Object `Email` de `validation-br/email`).
+- `'cpf'` — **CPF** (validado e formatável via Value-Object `CPF` de `validation-br/cpf`).
+- `'phone'` — **Telefone** (validado e formatável via Value-Object `Phone` de `validation-br/phone`).
+- `'generic'` — **Texto** (demais colunas sem regra semântica específica).
 
-### 2.2 Email (`email-validator.ts`)
-- **Validador**: `isEmail` do pacote **`validation-br`**.
-- Fluxo de validação de célula:
-  1. Remove espaços nas extremidades.
-  2. Se vazio → `EMPTY_TYPED_VALUE`.
-  3. Valida utilizando `isEmail(trimmedValue)` do pacote `validation-br`.
-  4. Se inválido → registra `ICellValidationIssue` com código `INVALID_EMAIL`, mensagem explicativa (ex.: *"E-mail inválido — domínio ou formato incorreto"*) e severidade `'error'`.
-
-### 2.3 Telefone Brasileiro (`phone-validator.ts`)
-- **Validador**: `isPhone` do pacote **`validation-br`**.
-- Fluxo de validação de célula:
-  1. Remove espaços nas extremidades.
-  2. Se vazio → `EMPTY_TYPED_VALUE`.
-  3. Valida utilizando `isPhone(trimmedValue)` do pacote `validation-br` (cobrindo DDD brasileiro, celular e fixo com/sem formatação).
-  4. Se inválido → registra `ICellValidationIssue` com código `INVALID_PHONE`, mensagem explicativa (ex.: *"Telefone brasileiro inválido — verifique DDD ou quantidade de dígitos"*) e severidade `'error'`.
+### 1.1 Extensibilidade Futura: Redes Sociais (`@klawdyo/social`)
+- As especificações preveem a futura inclusão de colunas do tipo social utilizando o pacote **`@klawdyo/social`** (não implementado nesta fase inicial).
+- Quando habilitado em iteração futura, o Value-Object social permitirá detectar e normalizar perfis de redes sociais exibindo de forma determinística tanto o **nome de usuário (`@username`)** quanto a **URL canônica normalizada** da plataforma, sem envio de dados a modelos em nuvem.
 
 ---
 
-## 3. Algoritmo de Classificação Automática de Colunas (`ColumnClassifierService`)
+## 2. Value-Objects, Validação e Modos de Formatação Determinística (`validation-br`)
 
-Para cada coluna `C` de uma tabela com `N` linhas de dados:
-1. Ignora células completamente vazias para o cálculo de densidade (`nonEmptyCount`), desde que `nonEmptyCount > 0`.
-2. Calcula para cada tipo (`email`, `cpf`, `phone`):
-   - `validRatio`: proporção de células não vazias que passam na validação estrita.
-   - `patternRatio`: proporção de células não vazias que se assemelham ao padrão (ex.: contém `@` para email; 10–14 caracteres numéricos/pontuados para CPF/telefone).
-   - `headerBoost`: bônus de `+0.20` se o nome do cabeçalho da coluna coincidir com termos conhecidos (`email`, `e-mail`, `correio`; `cpf`, `doc`, `documento`; `telefone`, `fone`, `celular`, `whatsapp`, `tel`, `contato`).
-3. **Prioridade de desempate entre CPF e Telefone** (ambos podem ter 11 dígitos puros!):
-   - Se `validRatio(cpf) >= 0.45` (CPFs reais passando no dígito verificador do `validation-br`), **CPF vence Telefone** (a chance aleatória de um telefone passar no módulo 11 duplo do CPF é ~1%).
-   - Se `validRatio(cpf) < 0.20` e `validRatio(phone) >= 0.50`, **Telefone vence**.
-   - Em caso de empate residual, `headerBoost` desempata.
-4. **Limiar de classificação**:
-   - A coluna é classificada no tipo de maior pontuação se `validRatio >= 0.50` OU (`validRatio >= 0.30` e `validRatio + headerBoost >= 0.50`).
-   - Caso contrário, permanece como `'generic'`.
-5. **Auditoria obrigatória pós-classificação**:
-   - Assim que a coluna é classificada como `'email'`, `'cpf'` ou `'phone'`, **100% das células** dessa coluna são auditadas.
-   - Qualquer célula que não bata com a validação gera um registro em `validationIssues[]` vinculado a `(rowId, columnId)`.
-   - A tabela expõe totalizadores imediatos por coluna e globais (`totalIssues`, `issuesByColumn`, `rowsWithIssuesCount`).
-   - O usuário também pode **alterar manualmente o tipo semântico** de uma coluna na UI (ex.: forçar uma coluna para `'cpf'` ou remover classificação para `'generic'`), disparando revalidação imediata.
+Todo dado válido de uma coluna tipada pode ser validado e transformado **100% localmente** sem jamais enviar dados pessoais sensíveis (PII) para a nuvem:
+
+### 2.1 CPF (`validation-br/cpf` — classe `CPF`)
+- **Validação**: `isCPF(trimmedValue)` / `new CPF(trimmedValue)`.
+- **Modos determinísticos disponíveis na coluna e como ferramenta local do agente**:
+  - `mask` → `new CPF(val).mask()` (`000.000.000-00`)
+  - `raw` → `new CPF(val).value` (`00000000000`, apenas dígitos)
+  - `redact` → `new CPF(val).redact()` (`***.782.710-**`, ofuscação LGPD padrão Bacen/CGU)
+
+### 2.2 E-mail (`validation-br/email` — classe `Email`)
+- **Validação**: `isEmail(trimmedValue)` / `new Email(trimmedValue)`.
+- **Modos determinísticos**:
+  - `normalize` → `new Email(val).value` (minúsculas e espaços removidos)
+  - `redact` → `new Email(val).redact()` (`kl***o@gmail.com`)
+
+### 2.3 Telefone Brasileiro (`validation-br/phone` — classe `Phone`)
+- **Validação**: `isPhone(trimmedValue)` / `new Phone(trimmedValue)`.
+- **Modos determinísticos**:
+  - `mask` → `new Phone(val).mask({ withCountry: false })` (`(84) 99999-8888`)
+  - `mask-country` → `new Phone(val).mask({ withCountry: true })` (`+55 (84) 99999-8888`)
+  - `raw` → `new Phone(val).value` (apenas dígitos)
+  - `redact` → `new Phone(val).redact()` (`+55 84 9****-**56`)
+
+### 2.4 Nome Próprio PT-BR (`name-normalizer.ts`)
+- **Normalização determinística**: aplica iniciais maiúsculas em cada palavra mantendo em minúsculas partículas/preposições brasileiras (`de`, `da`, `do`, `das`, `dos`, `e`, `o`, `a`, `os`, `as`, `em`, `para`, `por`, `com`, `di`, `du`), exceto quando forem a primeira palavra do nome.
 
 ---
 
-## 4. Experiência de Revisão de Inconsistências
+## 3. Revalidação Automática e Persistência
 
-- Cabeçalhos de colunas identificadas exibem badge semântico discreto (`Email`, `CPF`, `Telefone`) + contador de divergências (ex.: `2 inválidos` em destaque semântico).
-- Células inconsistentes exibem borda/fundo de alerta sutil, ícone de aviso/erro acessível (nunca apenas cor) e tooltip/rodapé com o motivo exato.
-- Filtro rápido no topo da grade: **[Todas as linhas]** | **[Com inconsistências (N)]** | **[Apenas válidas]**.
-- Edição inline com clique duplo ou tecla `Enter`: ao salvar a alteração da célula, o validador roda instantaneamente e atualiza o status da célula e dos contadores.
+- Sempre que o tipo semântico de uma coluna for alterado manualmente no cabeçalho, **100% das células da coluna são revalidadas imediatamente** e os marcadores de status da tabela e da aba do projeto são atualizados.
+- Toda edição inline de célula, reclassificação de coluna ou aplicação de formatação determinística **persiste imediatamente** o novo estado em `~/.extract/cache/<entry-id>/working-state.json` e atualiza os contadores em `~/.extract/index.json`.
