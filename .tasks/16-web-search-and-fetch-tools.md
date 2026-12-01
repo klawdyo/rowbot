@@ -1,6 +1,6 @@
 # T16 — Ferramentas de Pesquisa na Internet (`web.search` e `web.fetch`)
 
-- **Status**: Parcial — ferramentas web entregues; proteções adicionais e testes de erro pendentes
+- **Status**: Concluída — proteção SSRF, bloqueio de PII em `web.search` e testes de erro HTTP/offline entregues
 - **Dependências**: `T12`, `T13`
 - **Especificações**: `.specs/09-agent-tools-permissions-and-help.md`
 
@@ -9,14 +9,14 @@ Implementar via TDD as ferramentas de rede (`web.search` e `web.fetch`) atrás d
 
 ## Plano TDD e Critérios de Aceite
 - [x] Criar porta `IWebSearchPort` em `src/features/agent-tools/ports/web-search.port.interface.ts`.
-- [ ] Implementar adaptador HTTP seguro no Main Process com timeout explícito, sanitização de HTML para texto limpo e bloqueio de envio automático de dados da tabela na query sem consentimento.
-- [ ] Escrever testes unitários TDD com dublê da porta `IWebSearchPort` validando normalização de resultados, tratamento de erro/offline e exigência da permissão `web.search` / `web.fetch`.
+- [x] Implementar adaptador HTTP seguro no Main Process com timeout explícito, sanitização de HTML para texto limpo e bloqueio de envio automático de dados da tabela na query sem consentimento.
+- [x] Escrever testes unitários TDD com dublê da porta `IWebSearchPort` validando normalização de resultados, tratamento de erro/offline e exigência da permissão `web.search` / `web.fetch`.
 - [x] Incrementar versão semântica em commit `feat(web-tools): ...`.
 
 
-## Status Consolidado (v0.20.1 — 2026-12-01)
+## Status Consolidado (v0.28.0 — 2026-12-01)
 
-**Situação**: Parcial — ferramentas web entregues; proteções adicionais e testes de erro pendentes
+**Situação**: Concluída — `FetchWebSearchAdapter` com proteção SSRF (localhost/IPs privados/redirecionamentos), bloqueio de PII (`CPF`, `e-mail`, `telefone`) em `web.search` e testes de erros HTTP/offline.
 
 **Commits**:
 - 98f2df7 (v0.19.0)

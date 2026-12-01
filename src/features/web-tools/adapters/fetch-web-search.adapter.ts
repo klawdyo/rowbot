@@ -1,8 +1,73 @@
+import { isCPF } from 'validation-br';
 import type {
   IWebFetchDocument,
   IWebSearchItem,
   IWebSearchPort,
 } from '../ports/web-search.port.interface';
+
+/**
+ * Verifica se um hostname ou IP aponta para rede local, loopback, metadados cloud ou endereço privado (anti-SSRF).
+ */
+function assertSafePublicUrl(parsed: URL): void {
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Protocolo não permitido em web.fetch: ${parsed.protocol}`);
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host === '0.0.0.0' ||
+    host === '::1' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    throw new Error(`Destino privado/local bloqueado por proteção SSRF: ${parsed.hostname}`);
+  }
+
+  // Bloqueia faixas IPv4 privadas, loopback e link-local (incluindo metadados 169.254.169.254)
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [, aStr, bStr] = ipv4Match;
+    const a = Number(aStr);
+    const b = Number(bStr);
+    const isPrivate =
+      a === 10 ||
+      a === 127 ||
+      a === 0 ||
+      (a === 169 && b === 254) ||
+      (a === 192 && b === 168) ||
+      (a === 172 && b >= 16 && b <= 31);
+    if (isPrivate) {
+      throw new Error(`IP privado/local bloqueado por proteção SSRF: ${parsed.hostname}`);
+    }
+  }
+
+  // Bloqueia faixas IPv6 locais/únicas (fe80::, fc00::, fd00::)
+  if (host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) {
+    throw new Error(`IPv6 privado/local bloqueado por proteção SSRF: ${parsed.hostname}`);
+  }
+}
+
+/**
+ * Bloqueia envio acidental de dados pessoais (CPF válido, e-mail ou telefone) em consultas públicas web.search.
+ */
+function assertNoPiiInQuery(query: string): void {
+  // Detecta endereços de e-mail na consulta
+  if (/[^\s@]+@[^\s@]+\.[^\s@]{2,}/.test(query)) {
+    throw new Error('Consulta web bloqueada: contém dados pessoais (PII — e-mail).');
+  }
+
+  // Detecta possíveis CPFs válidos (11 dígitos com ou sem máscara)
+  const cpfCandidates = query.match(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g) ?? [];
+  if (cpfCandidates.some((candidate) => isCPF(candidate))) {
+    throw new Error('Consulta web bloqueada: contém dados pessoais (PII — CPF).');
+  }
+
+  // Detecta telefones com DDD explícito
+  if (/(?:\+?55\s?)?\(\d{2}\)\s?\d{4,5}-?\d{4}/.test(query)) {
+    throw new Error('Consulta web bloqueada: contém dados pessoais (PII — telefone).');
+  }
+}
 
 /**
  * Remove scripts, estilos e tags HTML convertendo uma página em texto limpo legível.
@@ -89,6 +154,9 @@ export class FetchWebSearchAdapter implements IWebSearchPort {
    * Realiza busca web via endpoint HTML do DuckDuckGo respeitando timeout e limite de resultados.
    */
   public async search(query: string, maxResults = 5): Promise<IWebSearchItem[]> {
+    // Impede vazamento de PII (CPF, e-mail, telefone) em mecanismos de busca externos
+    assertNoPiiInQuery(query);
+
     const encoded = encodeURIComponent(query.trim());
     const endpoint = `https://html.duckduckgo.com/html/?q=${encoded}`;
 
@@ -113,11 +181,9 @@ export class FetchWebSearchAdapter implements IWebSearchPort {
    * Baixa uma página HTTP/HTTPS autorizada, remove scripts/tags HTML e retorna texto limpo limitado.
    */
   public async fetchPage(url: string, maxChars = 12_000): Promise<IWebFetchDocument> {
-    // Valida protocolo para impedir acesso a esquemas locais (file://, javascript:, etc.)
+    // Valida protocolo e bloqueia endereços locais/privados (proteção SSRF)
     const parsed = new URL(url);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error(`Protocolo não permitido em web.fetch: ${parsed.protocol}`);
-    }
+    assertSafePublicUrl(parsed);
 
     const response = await this.fetchImpl(parsed.toString(), {
       method: 'GET',
@@ -126,6 +192,11 @@ export class FetchWebSearchAdapter implements IWebSearchPort {
       },
       signal: AbortSignal.timeout(10_000),
     });
+
+    // Revalida URL final após eventuais redirecionamentos HTTP
+    if (response.url) {
+      assertSafePublicUrl(new URL(response.url));
+    }
 
     const rawBody = await response.text();
     const titleMatch = rawBody.match(/<title[^>]*>([\s\S]*?)<\/title>/i);

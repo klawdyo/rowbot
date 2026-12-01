@@ -70,4 +70,34 @@ describe('Web Search & Fetch Tools (T16)', () => {
     expect(fetchRes.data?.title).toBe('Portal IFRN');
     expect(fetchRes.data?.contentText).toContain('IFRN Oficial');
   });
+
+  it('blocks SSRF targets, blocks PII in search queries, and handles HTTP/offline errors', async () => {
+    const mockOkFetch = (async () =>
+      new Response('<html><body></body></html>', { status: 200 })) as unknown as typeof fetch;
+    const adapter = new FetchWebSearchAdapter(mockOkFetch);
+
+    // 1. Proteção SSRF contra localhost, rede privada e metadados cloud
+    await expect(adapter.fetchPage('http://localhost:8080/admin')).rejects.toThrow(/SSRF|privado|local/i);
+    await expect(adapter.fetchPage('http://127.0.0.1:3000')).rejects.toThrow(/SSRF|privado|local/i);
+    await expect(adapter.fetchPage('http://169.254.169.254/latest/meta-data')).rejects.toThrow(/SSRF|privado|local/i);
+    await expect(adapter.fetchPage('http://192.168.1.10/config')).rejects.toThrow(/SSRF|privado|local/i);
+
+    // 2. Bloqueio de PII (CPF, e-mail, telefone) em web.search
+    await expect(adapter.search('consultar cpf 52998224725')).rejects.toThrow(/dados pessoais|PII/i);
+    await expect(adapter.search('quem e ana@ifrn.edu.br')).rejects.toThrow(/dados pessoais|PII/i);
+
+    // 3. Resultados vazios e erros HTTP / offline
+    expect(await adapter.search('tabela ddd brasil')).toEqual([]);
+
+    const mockErrorFetch = (async () =>
+      new Response('Service Unavailable', { status: 503 })) as unknown as typeof fetch;
+    const errorAdapter = new FetchWebSearchAdapter(mockErrorFetch);
+    await expect(errorAdapter.search('tabela ddd brasil')).rejects.toThrow(/HTTP 503/);
+
+    const mockOfflineFetch = (async () => {
+      throw new Error('fetch failed: ENOTFOUND');
+    }) as unknown as typeof fetch;
+    const offlineAdapter = new FetchWebSearchAdapter(mockOfflineFetch);
+    await expect(offlineAdapter.fetchPage('https://exemplo.org')).rejects.toThrow(/ENOTFOUND/);
+  });
 });
