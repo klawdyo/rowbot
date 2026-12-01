@@ -27,6 +27,8 @@ export interface IAppGatewayPort {
   listProjects(): Promise<IExtractProjectSummary[]>;
   loadProject(projectId: string): Promise<IExtractProject>;
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
+  deleteCachedEntry(entryId: string): Promise<void>;
+  openOriginalPdf(entryId: string): Promise<void>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
   ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument>;
   addPdfToProject(

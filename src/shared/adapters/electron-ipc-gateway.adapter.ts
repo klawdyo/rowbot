@@ -68,6 +68,22 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
+   * Exclui com segurança uma entrada do cache local (~/.extract/cache/<id>).
+   */
+  public async deleteCachedEntry(entryId: string): Promise<void> {
+    // Delega remoção ao Main Process via IPC
+    await this.bridge.deleteCachedEntry(entryId);
+  }
+
+  /**
+   * Abre o original.pdf guardado no cache no visualizador padrão do sistema.
+   */
+  public async openOriginalPdf(entryId: string): Promise<void> {
+    // Delega abertura do arquivo original ao Main Process via IPC
+    await this.bridge.openOriginalPdf(entryId);
+  }
+
+  /**
    * Persiste imediatamente em ~/.extract/cache/<id>/working-state.json as alterações feitas na tabela.
    */
   public async saveWorkingState(document: ICachedDocument): Promise<void> {

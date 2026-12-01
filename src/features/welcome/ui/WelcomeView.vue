@@ -4,12 +4,14 @@ import {
   AlertCircle,
   Bot,
   CheckCircle2,
+  ExternalLink,
   FileSpreadsheet,
   FileUp,
   FolderOpen,
   Palette,
   ShieldCheck,
   Table2,
+  Trash2,
   Upload,
 } from '@lucide/vue';
 import { useThemeStore } from '../../theme-and-branding/store/use-theme-store';
@@ -222,7 +224,11 @@ function handleOpenLogoGallery(): void {
           <section class="welcome-section" aria-labelledby="recent-heading">
             <h2 id="recent-heading" class="section-heading">Recentes</h2>
             <ul v-if="workspaceStore.recentEntries.length > 0" class="recent-list">
-              <li v-for="entry in workspaceStore.recentEntries" :key="entry.id">
+              <li
+                v-for="entry in workspaceStore.recentEntries"
+                :key="entry.id"
+                class="recent-row-wrap"
+              >
                 <button
                   type="button"
                   class="recent-item"
@@ -247,6 +253,26 @@ function handleOpenLogoGallery(): void {
                     </span>
                   </div>
                 </button>
+                <div class="recent-row-actions">
+                  <button
+                    type="button"
+                    class="recent-action-btn"
+                    title="Abrir original.pdf"
+                    aria-label="Abrir PDF original"
+                    @click="workspaceStore.openOriginalPdf(entry.id)"
+                  >
+                    <ExternalLink :size="13" :stroke-width="1.75" />
+                  </button>
+                  <button
+                    type="button"
+                    class="recent-action-btn recent-action-danger"
+                    title="Excluir entrada do cache"
+                    aria-label="Excluir entrada do cache"
+                    @click="workspaceStore.deleteCachedEntry(entry.id)"
+                  >
+                    <Trash2 :size="13" :stroke-width="1.75" />
+                  </button>
+                </div>
               </li>
             </ul>
             <p v-else class="empty-recent">
@@ -442,6 +468,47 @@ function handleOpenLogoGallery(): void {
   height: 1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
+}
+
+.recent-row-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.recent-row-wrap .recent-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.recent-row-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.recent-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.recent-action-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.recent-action-danger:hover {
+  color: var(--status-error);
+  border-color: var(--status-error);
 }
 
 .recent-item {

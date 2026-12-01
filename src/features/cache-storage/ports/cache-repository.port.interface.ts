@@ -16,5 +16,6 @@ export interface ICacheRepositoryPort {
   ): Promise<ICachedDocument>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
   loadDocument(entryId: string): Promise<ICachedDocument>;
+  deleteEntry(entryId: string): Promise<void>;
   getCachedPdfPath(entryId: string): string;
 }

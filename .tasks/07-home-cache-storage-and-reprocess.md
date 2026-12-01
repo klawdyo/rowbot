@@ -1,6 +1,6 @@
 # T07 — Cache Local em `~/.extract/` e Reprocessamento
 
-- **Status**: Parcial — núcleo entregue; exclusão/abertura do original e use cases dedicados pendentes
+- **Status**: Concluída — `deleteEntry`, abertura do `original.pdf`, 4 use cases dedicados e testes de imutabilidade/SHA-256 entregues
 - **Dependências**: `T04`, `T05`
 - **Especificações**: `.specs/05-cache-and-storage.md`
 
@@ -9,19 +9,20 @@ Implementar o repositório persistente na pasta home do usuário (`path.join(os.
 
 ## Plano TDD e Critérios de Aceite
 - [x] Definir porta `ICacheRepositoryPort` em `src/features/cache-storage/ports/cache-repository.port.interface.ts`.
-- [ ] Escrever testes TDD para `HomeDirectoryCacheAdapter` usando `fs.mkdtemp` (verificando gravação atômica, hash SHA-256, preservação imutável de `original.pdf` e garantia de nunca gravar sob `Documents`/`Documentos`).
-- [ ] Implementar `SaveExtractionCacheUseCase`, `ListRecentExtractionsUseCase` e `ReprocessCachedPdfUseCase`.
-- [ ] Permitir exclusão segura de entrada do cache e abertura do `original.pdf` para conferência.
+- [x] Escrever testes TDD para `HomeDirectoryCacheAdapter` usando `fs.mkdtemp` (verificando gravação atômica, hash SHA-256, preservação imutável de `original.pdf` e garantia de nunca gravar sob `Documents`/`Documentos`).
+- [x] Implementar `SaveExtractionCacheUseCase`, `ListRecentExtractionsUseCase` e `ReprocessCachedPdfUseCase`.
+- [x] Permitir exclusão segura de entrada do cache e abertura do `original.pdf` para conferência.
 - [x] Incrementar versão semântica em commit `feat(cache-storage): ...`.
 
 
-## Status Consolidado (v0.20.1 — 2026-12-01)
+## Status Consolidado (v0.24.0 — 2026-12-01)
 
-**Situação**: Parcial — núcleo entregue; exclusão/abertura do original e use cases dedicados pendentes
+**Situação**: Concluída — exclusão segura (`deleteEntry`), abertura do `original.pdf` (`shell.openPath`), casos de uso `SaveExtractionCacheUseCase`, `ListRecentExtractionsUseCase`, `ReprocessCachedPdfUseCase` e `DeleteCachedEntryUseCase`, além de botões na WelcomeView.
 
 **Commits**:
 - 6b05a68 (v0.6.0)
 - 3299b4c (retries de limpeza no Windows)
+- feat(cache-storage) em `0.24.0`: `deleteEntry`, `openOriginalPdf`, use cases dedicados e testes TDD.
 
 **Entregue**:
 - `HomeDirectoryCacheAdapter` em `~/.extract/cache/<id>/`: `original.pdf`, `meta.json` (com SHA-256), `extracted.json`, `working-state.json`, `index.json`, escrita atômica; teste garante que o diretório nunca fica em Documentos.

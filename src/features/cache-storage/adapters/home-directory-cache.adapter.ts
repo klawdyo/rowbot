@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { IExtractPdfTablesOutput } from '../../pdf-extraction/application/extract-pdf-tables.use-case';
@@ -169,6 +169,25 @@ export class HomeDirectoryCacheAdapter implements ICacheRepositoryPort {
       const extractedRaw = await readFile(path.join(entryDir, 'extracted.json'), 'utf-8');
       return JSON.parse(extractedRaw) as ICachedDocument;
     }
+  }
+
+  /**
+   * Remove com segurança a pasta da entrada em ~/.extract/cache/<entry-id>/ e atualiza index.json.
+   */
+  public async deleteEntry(entryId: string): Promise<void> {
+    // Valida identificador para impedir path traversal fora de cache/
+    const safeId = path.basename(entryId.trim());
+    if (!safeId || safeId === '.' || safeId === '..') {
+      return;
+    }
+
+    // Remove o diretório da entrada no cache e atualiza atomicamente index.json
+    const entryDir = path.join(this.rootDir, 'cache', safeId);
+    await rm(entryDir, { recursive: true, force: true });
+
+    const existing = await this.listRecentEntries();
+    const filtered = existing.filter((item) => item.id !== safeId);
+    await writeJsonAtomically(path.join(this.rootDir, 'index.json'), filtered);
   }
 
   /**

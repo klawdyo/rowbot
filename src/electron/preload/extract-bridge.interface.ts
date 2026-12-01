@@ -33,6 +33,8 @@ export interface IExtractBridge {
   syncWindowChrome(theme: ThemeMode, palette: BrandAccentPalette): Promise<void>;
   listRecentEntries(): Promise<ICacheEntrySummary[]>;
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
+  deleteCachedEntry(entryId: string): Promise<void>;
+  openOriginalPdf(entryId: string): Promise<void>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
   ingestPdfPath(filePath: string): Promise<ICachedDocument>;
   listProjects(): Promise<IExtractProjectSummary[]>;

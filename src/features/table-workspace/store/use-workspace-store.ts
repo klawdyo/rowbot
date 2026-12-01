@@ -317,6 +317,26 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
+   * Exclui uma entrada do cache local, fecha sua aba se estiver aberta e atualiza a lista de recentes.
+   */
+  async function deleteCachedEntry(entryId: string): Promise<void> {
+    await getAppGateway().deleteCachedEntry(entryId);
+    const isOpen = openDocuments.value.some((doc) => doc.summary.id === entryId);
+    if (isOpen) {
+      closeProjectTab(entryId);
+    }
+    await loadRecentEntries();
+    statusBanner.value = 'Entrada removida do cache local.';
+  }
+
+  /**
+   * Abre o original.pdf guardado no cache no leitor padrão do sistema para conferência.
+   */
+  async function openOriginalPdf(entryId: string): Promise<void> {
+    await getAppGateway().openOriginalPdf(entryId);
+  }
+
+  /**
    * Processa um arquivo PDF arrastado ou escolhido, armazena em ~/.extract e abre como projeto na Title Bar.
    */
   async function ingestPdfFile(fileName: string, sourcePath = ''): Promise<void> {
@@ -758,6 +778,8 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     loadRecentEntries,
     openProject,
     openCachedDocument,
+    deleteCachedEntry,
+    openOriginalPdf,
     ingestPdfFile,
     addPdfToActiveProject,
     focusProjectFile,

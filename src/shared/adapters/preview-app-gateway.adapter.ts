@@ -379,6 +379,21 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
+   * Remove uma entrada do cache em memória no modo de prévia web.
+   */
+  public async deleteCachedEntry(entryId: string): Promise<void> {
+    // Exclui a entrada do mapa em memória
+    delete this.documents[entryId];
+  }
+
+  /**
+   * Simula a abertura do original.pdf no modo de prévia web.
+   */
+  public async openOriginalPdf(_entryId: string): Promise<void> {
+    // No modo web sem Electron, nenhuma ação externa de sistema é disparada
+  }
+
+  /**
    * Persiste imediatamente no repositório em memória as edições feitas na tabela pelo usuário.
    */
   public async saveWorkingState(document: ICachedDocument): Promise<void> {

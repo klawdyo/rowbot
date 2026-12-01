@@ -1,11 +1,15 @@
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   HomeDirectoryCacheAdapter,
   resolveDefaultExtractHomeDirectory,
 } from '../adapters/home-directory-cache.adapter';
+import { DeleteCachedEntryUseCase } from '../application/delete-cached-entry.use-case';
+import { ListRecentExtractionsUseCase } from '../application/list-recent-extractions.use-case';
+import { ReprocessCachedPdfUseCase } from '../application/reprocess-cached-pdf.use-case';
+import { SaveExtractionCacheUseCase } from '../application/save-extraction-cache.use-case';
 
 describe('HomeDirectoryCacheAdapter (~/.extract/)', () => {
   it('resolves the default root directory directly under user home and never inside Documents', () => {
@@ -58,6 +62,66 @@ describe('HomeDirectoryCacheAdapter (~/.extract/)', () => {
 
       const reloaded = await adapter.loadDocument(saved.summary.id);
       expect(reloaded.tables[0].rows[0].cells['col-1']).toBe('Maria');
+
+      // Verifica meta.json com SHA-256 e imutabilidade do original.pdf após edição em working-state.json
+      const metaRaw = await readFile(path.join(saved.summary.cacheDirectoryPath, 'meta.json'), 'utf-8');
+      const meta = JSON.parse(metaRaw) as { sha256: string };
+      expect(meta.sha256).toMatch(/^[a-f0-9]{64}$/);
+
+      reloaded.tables[0].rows[0].cells['col-1'] = 'Maria Editada';
+      await adapter.saveWorkingState(reloaded);
+      const originalAfterEdit = await readFile(cachedPdfPath, 'utf-8');
+      expect(originalAfterEdit).toBe('%PDF-1.4\n%fake-pdf-content\n');
+
+      // Exclui a entrada do cache e confirma remoção da pasta e do index.json
+      await adapter.deleteEntry(saved.summary.id);
+      await expect(access(saved.summary.cacheDirectoryPath)).rejects.toThrow();
+      expect(await adapter.listRecentEntries()).toHaveLength(0);
+    } finally {
+      await rm(sandboxRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('executa os casos de uso dedicados Save, List, Reprocess e Delete do cache', async () => {
+    const sandboxRoot = await mkdtemp(path.join(os.tmpdir(), 'extract-cache-uc-'));
+    const sourcePdf = path.join(sandboxRoot, 'edital.pdf');
+    await writeFile(sourcePdf, Buffer.from('%PDF-1.4\n%edital\n'));
+
+    try {
+      const adapter = new HomeDirectoryCacheAdapter(path.join(sandboxRoot, '.extract'));
+      const saveUc = new SaveExtractionCacheUseCase(adapter);
+      const listUc = new ListRecentExtractionsUseCase(adapter);
+      const deleteUc = new DeleteCachedEntryUseCase(adapter);
+      const extractMock = vi.fn(async (_pdfPath: string, profile: 'standard' | 'dense-columns' | 'loose-alignment') => ({
+        tables: [],
+        diagnostics: {
+          totalPages: 1,
+          repeatedHeadersRemoved: 0,
+          discardedTextBlocks: 0,
+          heuristicProfile: profile,
+        },
+        mergeCandidates: [],
+      }));
+      const reprocessUc = new ReprocessCachedPdfUseCase(adapter, { executeFromPath: extractMock });
+
+      const saved = await saveUc.execute(sourcePdf, {
+        tables: [],
+        diagnostics: {
+          totalPages: 1,
+          repeatedHeadersRemoved: 0,
+          discardedTextBlocks: 0,
+          heuristicProfile: 'standard',
+        },
+        mergeCandidates: [],
+      });
+      expect(await listUc.execute()).toHaveLength(1);
+
+      const reprocessed = await reprocessUc.execute(saved.summary.id, 'dense-columns');
+      expect(reprocessed.diagnostics.heuristicProfile).toBe('dense-columns');
+      expect(extractMock).toHaveBeenCalledWith(adapter.getCachedPdfPath(saved.summary.id), 'dense-columns');
+
+      await deleteUc.execute(saved.summary.id);
+      expect(await listUc.execute()).toHaveLength(0);
     } finally {
       await rm(sandboxRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }

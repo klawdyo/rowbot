@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell } from 'electron';
 import { AgyCliRunnerAdapter } from '../../features/agent-chat/adapters/agy-cli-runner.adapter';
 import type { IAgentDescriptor } from '../../features/agent-chat/domain/agent-chat.interface';
 import { ActiveWorkspaceStateService } from '../../features/agent-tools/application/active-workspace-state.service';
@@ -168,6 +168,23 @@ function registerExtractIpcHandlers(): void {
     const loaded = await cacheRepository.loadDocument(entryId);
     activeWorkspaceState.setActiveDocument(loaded);
     return loaded;
+  });
+
+  // Exclui uma entrada do cache local (~/.extract/cache/<entryId>) e atualiza index.json
+  ipcMain.handle('extract:delete-cached', async (_event, entryId: string) => {
+    await cacheRepository.deleteEntry(entryId);
+    if (activeWorkspaceState.getActiveDocument()?.summary.id === entryId) {
+      activeWorkspaceState.setActiveDocument(null);
+    }
+  });
+
+  // Abre o original.pdf guardado no cache no leitor padrão do sistema para conferência
+  ipcMain.handle('extract:open-original-pdf', async (_event, entryId: string) => {
+    const cachedPdfPath = cacheRepository.getCachedPdfPath(entryId);
+    const openError = await shell.openPath(cachedPdfPath);
+    if (openError) {
+      throw new Error(openError);
+    }
   });
 
   // Persiste alterações diretas na tabela em ~/.extract/cache/<entryId>/working-state.json
