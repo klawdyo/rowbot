@@ -2,17 +2,12 @@
 import { ref } from 'vue';
 import {
   AlertCircle,
-  Bot,
   CheckCircle2,
   ExternalLink,
-  FileSpreadsheet,
   FileUp,
   FolderOpen,
   Palette,
-  ShieldCheck,
-  Table2,
   Trash2,
-  Upload,
 } from '@lucide/vue';
 import { useThemeStore } from '../../theme-and-branding/store/use-theme-store';
 import ExtractLogo from '../../theme-and-branding/ui/ExtractLogo.vue';
@@ -157,21 +152,15 @@ function handleOpenLogoGallery(): void {
                 </button>
               </li>
               <li>
-                <button type="button" class="start-link" @click="handleOpenDemoDocument">
-                  <Table2 :size="16" :stroke-width="1.75" />
-                  <span>Abrir extração de demonstração (multi-página)</span>
-                </button>
-              </li>
-              <li>
                 <button type="button" class="start-link" @click="handleOpenLogoGallery">
                   <Palette :size="16" :stroke-width="1.75" />
-                  <span>Comparar opções de logo (claro e escuro)...</span>
+                  <span>Tema e cor da logo...</span>
                 </button>
               </li>
               <li>
                 <div class="cache-path-row">
                   <FolderOpen :size="15" :stroke-width="1.75" />
-                  <span>Cache salvo na pasta do usuário:</span>
+                  <span>Cache local:</span>
                   <code class="mono-data">~/.extract/cache</code>
                 </div>
               </li>
@@ -282,78 +271,27 @@ function handleOpenLogoGallery(): void {
           </section>
         </div>
 
-        <!-- Coluna Direita: Drag & Drop + Guia Rápido (Walkthroughs) -->
-        <div class="welcome-right">
-          <section
-            class="drop-surface"
-            :class="{ 'is-dragover': isDropActive }"
-            aria-label="Área para arrastar arquivo PDF"
-            @dragover="handleDragOver"
-            @dragleave="handleDragLeave"
-            @drop="handleDrop"
-          >
-            <div class="drop-icon-wrap">
-              <Upload :size="22" :stroke-width="1.75" />
-            </div>
-            <h2 class="drop-heading">Arraste um PDF, Excel ou CSV para começar</h2>
-            <p class="drop-copy">
-              Solte o documento aqui ou em qualquer ponto da janela. O Extract copia o arquivo para
-              <code class="mono-data">~/.extract/</code>, isola apenas os dados das tabelas e audita
-              E-mail, CPF e Telefone.
-            </p>
-            <div class="drop-actions">
-              <button type="button" class="primary-btn" @click="triggerPdfFileDialog">
-                Selecionar arquivo
-              </button>
-              <button type="button" class="secondary-btn" @click="handleOpenDemoDocument">
-                Ver tabela de exemplo
-              </button>
-            </div>
-          </section>
-
-          <section class="welcome-section" aria-labelledby="walkthrough-heading">
-            <h2 id="walkthrough-heading" class="section-heading">Fluxo de Trabalho</h2>
-            <div class="walkthrough-list">
-              <button type="button" class="walkthrough-item" @click="handleOpenDemoDocument">
-                <ShieldCheck :size="18" :stroke-width="1.75" class="walkthrough-icon" />
-                <div class="walkthrough-text">
-                  <span class="walkthrough-title">Auditoria automática com validation-br</span>
-                  <span class="walkthrough-desc">
-                    Identifica colunas de CPF, E-mail e Telefone e destaca qualquer célula divergente.
-                  </span>
-                </div>
-              </button>
-
-              <button type="button" class="walkthrough-item" @click="handleOpenDemoDocument">
-                <FileSpreadsheet :size="18" :stroke-width="1.75" class="walkthrough-icon" />
-                <div class="walkthrough-text">
-                  <span class="walkthrough-title">Exportação .xlsx sob medida</span>
-                  <span class="walkthrough-desc">
-                    Escolha com ou sem cabeçalho, selecione colunas e reordene antes de gerar a planilha.
-                  </span>
-                </div>
-              </button>
-
-              <button type="button" class="walkthrough-item" @click="handleOpenDemoDocument">
-                <Bot :size="18" :stroke-width="1.75" class="walkthrough-icon" />
-                <div class="walkthrough-text">
-                  <span class="walkthrough-title">Ajustes via Antigravity CLI (agy)</span>
-                  <span class="walkthrough-desc">
-                    Selecione um agente instalado na máquina no painel inferior para editar a planilha extraída.
-                  </span>
-                </div>
-              </button>
-            </div>
-          </section>
+        <!-- Coluna Direita: marca d'água discreta e dica de drag-and-drop estilo VS Code -->
+        <div
+          class="welcome-watermark"
+          :class="{ 'is-dragover': isDropActive }"
+          @dragover="handleDragOver"
+          @dragleave="handleDragLeave"
+          @drop="handleDrop"
+        >
+          <div class="watermark-logo-wrap">
+            <ExtractLogo
+              :palette="themeStore.accentPalette"
+              :theme="themeStore.themeMode"
+              :size="156"
+            />
+          </div>
+          <p class="watermark-hint">
+            Arraste um arquivo <code class="mono-data">.pdf</code>, <code class="mono-data">.xlsx</code> ou
+            <code class="mono-data">.csv</code> para qualquer ponto da janela
+          </p>
         </div>
       </div>
-
-      <footer class="demo-footnote">
-        <span>
-          Prévia visual de aprovação · Dados da demonstração são sintéticos e auditados em tempo real via
-          <code class="mono-data">validation-br</code>.
-        </span>
-      </footer>
     </div>
   </div>
 </template>
@@ -363,15 +301,19 @@ function handleOpenLogoGallery(): void {
   flex: 1;
   overflow-y: auto;
   background-color: var(--bg-editor);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .welcome-container {
-  max-width: 1020px;
+  width: 100%;
+  max-width: 920px;
   margin: 0 auto;
-  padding: 18px 36px 14px;
+  padding: 28px 40px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 22px;
 }
 
 .welcome-header {
@@ -708,11 +650,37 @@ function handleOpenLogoGallery(): void {
   color: var(--text-secondary);
 }
 
-.demo-footnote {
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
-  font-size: 11.5px;
+.welcome-watermark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  border-radius: 8px;
+  border: 1px dashed transparent;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.welcome-watermark.is-dragover {
+  border-color: var(--accent-border);
+  background-color: var(--accent-soft);
+}
+
+.watermark-logo-wrap {
+  opacity: 0.13;
+  filter: grayscale(1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.watermark-hint {
+  margin: 0;
+  font-size: 12px;
   color: var(--text-muted);
+  text-align: center;
+  max-width: 280px;
+  line-height: 1.5;
 }
 
 @media (max-width: 860px) {

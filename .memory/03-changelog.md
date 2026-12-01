@@ -41,7 +41,8 @@ Todos os commits abaixo foram feitos em 2026-12-01 (histórico completo: `git lo
 | 0.23.0 | `99b3937` | feat | T06: `ValidateTableColumnsUseCase`, regra D06 CPF×Telefone, suporte a `+55` e suíte de bordas |
 | 0.24.0 | `6e70092` | feat | T07: `deleteEntry`, abertura do `original.pdf`, 4 use cases de cache e ações na WelcomeView |
 | 0.25.0 | `bafae22` | feat | T20: porta `ITabularFileReaderPort`, adaptadores PDF/Excel/CSV, `IngestTabularFileUseCase` e UI |
-| 0.26.0 | — | feat | T19: `BaseDrawer.vue`, `ToastStack.vue`, animações no chat, primitivos em `tokens.css` e export só da aba |
+| 0.26.0 | `4a6cb18` | feat | T19: `BaseDrawer.vue`, `ToastStack.vue`, animações no chat, primitivos em `tokens.css` e export só da aba |
+| 0.26.1 | — | fix | Chat inicia fechado e só aparece com projeto aberto; Welcome centralizada e discreta sem fluxo de trabalho |
 
 ## Progressão dos testes
 

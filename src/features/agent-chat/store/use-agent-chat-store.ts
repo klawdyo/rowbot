@@ -17,8 +17,8 @@ import { getAppGateway } from '../../../shared/adapters/app-gateway.registry';
  * Gerencia o painel inferior de chat estilo Antigravity com ferramentas locais determinísticas e gate de privacidade.
  */
 export const useAgentChatStore = defineStore('agent-chat', () => {
-  // Painel inferior recolhível/redimensionável; nenhum agente selecionado na inicialização (regra pétrea)
-  const panelExpanded = ref<boolean>(true);
+  // Painel inferior inicia recolhido e sem agente selecionado (regra pétrea)
+  const panelExpanded = ref<boolean>(false);
   const panelHeight = ref<number>(186);
   const selectedAgent = ref<IAgentDescriptor | null>(null);
   const availableAgents = ref<IAgentDescriptor[]>([]);

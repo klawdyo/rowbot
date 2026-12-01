@@ -9,6 +9,7 @@ import {
   HelpCircle,
   Home,
   Layers,
+  MessageSquare,
   Palette,
   PanelBottom,
   PanelLeft,
@@ -273,6 +274,7 @@ async function handleToggleHelpDrawer(): Promise<void> {
         </button>
 
         <button
+          v-if="workspaceStore.activeDocument && workspaceStore.activeView === 'table'"
           type="button"
           class="title-icon-btn"
           :class="{ 'is-active': chatStore.panelExpanded }"
@@ -319,6 +321,18 @@ async function handleToggleHelpDrawer(): Promise<void> {
           >
             <Layers :size="19" :stroke-width="1.75" />
           </button>
+
+          <button
+            v-if="workspaceStore.activeDocument && workspaceStore.activeView === 'table'"
+            type="button"
+            class="activity-btn"
+            :class="{ 'is-active': chatStore.panelExpanded }"
+            title="Abrir/recolher chat do projeto"
+            aria-label="Chat do projeto"
+            @click="chatStore.togglePanelExpanded()"
+          >
+            <MessageSquare :size="18" :stroke-width="1.75" />
+          </button>
         </div>
 
         <div class="activity-group">
@@ -363,8 +377,10 @@ async function handleToggleHelpDrawer(): Promise<void> {
         />
         <TableReviewView v-else />
 
-        <!-- Painel inferior fixo do chat Antigravity (agy) -->
-        <AgentChatPanel />
+        <!-- Painel inferior de chat Antigravity (agy) — exibido apenas com projeto aberto -->
+        <AgentChatPanel
+          v-if="workspaceStore.activeDocument && workspaceStore.activeView === 'table'"
+        />
       </main>
     </div>
 
