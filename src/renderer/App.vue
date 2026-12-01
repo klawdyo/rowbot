@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import packageInfo from '../../package.json';
 import {
   AlertCircle,
@@ -28,11 +28,25 @@ import ExtractLogo from '../features/theme-and-branding/ui/ExtractLogo.vue';
 import LogoGalleryPanel from '../features/theme-and-branding/ui/LogoGalleryPanel.vue';
 import WelcomeView from '../features/welcome/ui/WelcomeView.vue';
 import ExportDrawer from '../features/xls-export/ui/ExportDrawer.vue';
+import { useToastStore } from '../shared/store/use-toast-store';
+import ToastStack from '../shared/ui/ToastStack.vue';
 
 const workspaceStore = useWorkspaceStore();
 const themeStore = useThemeStore();
 const chatStore = useAgentChatStore();
 const toolsHelpStore = useToolsHelpStore();
+const toastStore = useToastStore();
+
+// Converte avisos operacionais da store em notificações toast flutuantes sem deslocar o layout
+watch(
+  () => workspaceStore.statusBanner,
+  (nextBanner) => {
+    if (nextBanner) {
+      toastStore.pushToast(nextBanner, 'info');
+      workspaceStore.statusBanner = null;
+    }
+  },
+);
 
 const globalDragCounter = ref<number>(0);
 // Detecta execução dentro do Electron para reservar o espaço dos botões nativos Minimizar/Maximizar/Fechar
@@ -343,18 +357,6 @@ async function handleToggleHelpDrawer(): Promise<void> {
 
       <!-- Coluna principal: Conteúdo (Welcome OU Tabelas do Projeto) + Painel Inferior de Chat -->
       <main class="editor-column">
-        <div v-if="workspaceStore.statusBanner" class="status-notice" role="status">
-          <span>{{ workspaceStore.statusBanner }}</span>
-          <button
-            type="button"
-            class="notice-close"
-            aria-label="Dispensar aviso"
-            @click="workspaceStore.statusBanner = null"
-          >
-            <X :size="13" :stroke-width="1.75" />
-          </button>
-        </div>
-
         <!-- Tela Welcome quando nenhum projeto está aberto ou usuário clicou em + / Início -->
         <WelcomeView
           v-if="workspaceStore.activeView === 'welcome' || !workspaceStore.activeDocument"
@@ -416,15 +418,16 @@ async function handleToggleHelpDrawer(): Promise<void> {
     <div v-if="globalDragCounter > 0" class="global-drop-overlay" aria-live="polite">
       <div class="global-drop-box">
         <Upload :size="28" :stroke-width="1.75" />
-        <strong>Solte o arquivo PDF para abrir um novo projeto</strong>
+        <strong>Solte o arquivo PDF, Excel ou CSV para abrir um novo projeto</strong>
         <span>Uma cópia será salva em ~/.extract/cache para conferência e reprocessamento.</span>
       </div>
     </div>
 
-    <!-- Drawers de Exportação, Aparência e Ajuda/Ferramentas -->
+    <!-- Drawers de Exportação, Aparência e Ajuda/Ferramentas + Toasts Flutuantes -->
     <ExportDrawer />
     <LogoGalleryPanel />
     <ToolsHelpDrawer />
+    <ToastStack />
   </div>
 </template>
 

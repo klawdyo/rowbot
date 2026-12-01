@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Cloud,
+  Loader2,
   Lock,
   Send,
   ShieldAlert,
@@ -128,6 +129,11 @@ function handleStartResize(event: MouseEvent): void {
           <ShieldOff :size="11" :stroke-width="2" />
           agy --dangerously-skip-permissions
         </span>
+
+        <span v-if="chatStore.isSending" class="processing-pill" role="status">
+          <Loader2 :size="11" :stroke-width="2.2" class="extract-spin" />
+          <span>Processando...</span>
+        </span>
       </div>
 
       <div class="header-right">
@@ -216,7 +222,8 @@ function handleStartResize(event: MouseEvent): void {
     </header>
 
     <!-- Corpo expansível do chat estilo Antigravity -->
-    <div v-if="chatStore.panelExpanded" class="panel-body">
+    <Transition name="extract-chat-body">
+      <div v-if="chatStore.panelExpanded" class="panel-body">
       <div ref="messagesScrollRef" class="messages-scroll">
         <!-- Estado inicial orientativo com distinção entre ferramentas locais e agente em nuvem -->
         <div v-if="chatStore.messages.length === 0" class="empty-agent-state">
@@ -473,11 +480,13 @@ function handleStartResize(event: MouseEvent): void {
           class="send-btn"
           :disabled="!chatStore.draftPrompt.trim() || chatStore.isSending"
         >
-          <Send :size="13" :stroke-width="1.75" />
+          <Loader2 v-if="chatStore.isSending" :size="13" :stroke-width="2" class="extract-spin" />
+          <Send v-else :size="13" :stroke-width="1.75" />
           <span>{{ chatStore.isSending ? 'Executando...' : 'Enviar' }}</span>
         </button>
       </form>
-    </div>
+      </div>
+    </Transition>
   </section>
 </template>
 
@@ -1080,5 +1089,29 @@ function handleStartResize(event: MouseEvent): void {
 
 .perm-btn-deny:hover {
   background-color: var(--status-error-bg);
+}
+
+.processing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.extract-chat-body-enter-active,
+.extract-chat-body-leave-active {
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.extract-chat-body-enter-from,
+.extract-chat-body-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
 }
 </style>

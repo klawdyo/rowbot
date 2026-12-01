@@ -6,14 +6,16 @@ import {
   CheckCircle2,
   Download,
   GripVertical,
-  X,
 } from '@lucide/vue';
+import BaseDrawer from '../../../shared/ui/BaseDrawer.vue';
+import { useToastStore } from '../../../shared/store/use-toast-store';
 import { formatSemanticLabel } from '../../data-validation/domain/validation-br.service';
 import { useWorkspaceStore } from '../../table-workspace/store/use-workspace-store';
 import { useExportStore } from '../store/use-export-store';
 
 const exportStore = useExportStore();
 const workspaceStore = useWorkspaceStore();
+const toastStore = useToastStore();
 
 const draggedIndex = ref<number | null>(null);
 
@@ -48,68 +50,26 @@ async function handleConfirmExport(): Promise<void> {
     return;
   }
 
-  // Encaminha para a store de exportação informando todas as tabelas do arquivo atual para suporte a múltiplas abas
-  await exportStore.executeExport(
-    workspaceStore.activeTable,
-    workspaceStore.activeDocument?.tables,
-    workspaceStore.activeDocument?.summary.fileName,
-  );
+  // Exporta exclusivamente a tabela da aba ativa
+  exportStore.exportScope = 'active-table';
+  await exportStore.executeExport(workspaceStore.activeTable);
+  if (exportStore.lastExportFeedback) {
+    toastStore.pushToast(exportStore.lastExportFeedback, 'success');
+  }
 }
 </script>
 
 <template>
-  <aside
-    v-if="exportStore.isOpen && workspaceStore.activeTable"
-    class="drawer-backdrop"
-    role="dialog"
+  <BaseDrawer
+    :open="Boolean(exportStore.isOpen && workspaceStore.activeTable)"
+    title="Exportar Planilha (.xlsx)"
+    :subtitle="workspaceStore.activeTable?.name ?? ''"
     aria-label="Exportar planilha XLSX"
-    @click.self="exportStore.closeDrawer()"
+    width="420px"
+    close-label="Fechar painel de exportação"
+    @close="exportStore.closeDrawer()"
   >
-    <div class="export-drawer">
-      <header class="drawer-header">
-        <div>
-          <h2 class="drawer-title">Exportar Planilha (.xlsx)</h2>
-          <p class="drawer-subtitle">{{ workspaceStore.activeTable.name }}</p>
-        </div>
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label="Fechar painel de exportação"
-          @click="exportStore.closeDrawer()"
-        >
-          <X :size="16" :stroke-width="1.75" />
-        </button>
-      </header>
-
-      <div class="drawer-body">
-        <!-- Escopo quando o arquivo PDF contém múltiplas tabelas -->
-        <section
-          v-if="workspaceStore.activeDocument && workspaceStore.activeDocument.tables.length > 1"
-          class="field-group"
-        >
-          <h3 class="field-heading">Escopo da exportação</h3>
-          <div class="scope-pair">
-            <button
-              type="button"
-              class="scope-btn"
-              :class="{ 'is-active': exportStore.exportScope === 'active-table' }"
-              @click="exportStore.exportScope = 'active-table'"
-            >
-              <strong>Apenas esta tabela</strong>
-              <span>Permite escolher e reordenar colunas</span>
-            </button>
-            <button
-              type="button"
-              class="scope-btn"
-              :class="{ 'is-active': exportStore.exportScope === 'all-tables' }"
-              @click="exportStore.exportScope = 'all-tables'"
-            >
-              <strong>Todas do arquivo ({{ workspaceStore.activeDocument.tables.length }} abas)</strong>
-              <span>Uma aba por tabela no .xlsx</span>
-            </button>
-          </div>
-        </section>
-
+    <template v-if="workspaceStore.activeTable">
         <!-- Opção com ou sem cabeçalho + escopo de linhas -->
         <section class="field-group">
           <h3 class="field-heading">Estrutura da planilha</h3>
@@ -127,8 +87,8 @@ async function handleConfirmExport(): Promise<void> {
           </label>
         </section>
 
-        <!-- Seleção e reordenação de colunas (modo tabela única) -->
-        <section v-if="exportStore.exportScope === 'active-table'" class="field-group">
+        <!-- Seleção e reordenação de colunas -->
+        <section class="field-group">
           <div class="columns-header">
             <h3 class="field-heading">Colunas e Ordem ({{ exportStore.selectedColumns.length }}/{{ exportStore.columns.length }})</h3>
             <div class="preset-links">
@@ -195,8 +155,8 @@ async function handleConfirmExport(): Promise<void> {
           </ul>
         </section>
 
-        <!-- Prévia da ordem final (apenas no modo de tabela única) -->
-        <section v-if="exportStore.exportScope === 'active-table'" class="preview-strip">
+        <!-- Prévia da ordem final -->
+        <section class="preview-strip">
           <span class="preview-label">Ordem final:</span>
           <span class="preview-sequence">
             {{
@@ -211,27 +171,23 @@ async function handleConfirmExport(): Promise<void> {
           <CheckCircle2 :size="15" :stroke-width="2" />
           <span>{{ exportStore.lastExportFeedback }}</span>
         </div>
-      </div>
+    </template>
 
-      <footer class="drawer-footer">
-        <button type="button" class="secondary-btn" @click="exportStore.closeDrawer()">
-          Fechar
-        </button>
-        <button
-          type="button"
-          class="primary-btn"
-          :disabled="
-            (exportStore.exportScope === 'active-table' && exportStore.selectedColumns.length === 0) ||
-            exportStore.isExporting
-          "
-          @click="handleConfirmExport"
-        >
-          <Download :size="14" :stroke-width="1.75" />
-          <span>Exportar .{{ exportStore.format }}</span>
-        </button>
-      </footer>
-    </div>
-  </aside>
+    <template #footer>
+      <button type="button" class="secondary-btn" @click="exportStore.closeDrawer()">
+        Fechar
+      </button>
+      <button
+        type="button"
+        class="primary-btn"
+        :disabled="exportStore.selectedColumns.length === 0 || exportStore.isExporting"
+        @click="handleConfirmExport"
+      >
+        <Download :size="14" :stroke-width="1.75" />
+        <span>Exportar .{{ exportStore.format }}</span>
+      </button>
+    </template>
+  </BaseDrawer>
 </template>
 
 <style scoped>

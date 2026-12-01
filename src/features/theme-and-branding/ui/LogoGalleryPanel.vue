@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Check, X } from '@lucide/vue';
+import { Check } from '@lucide/vue';
+import BaseDrawer from '../../../shared/ui/BaseDrawer.vue';
 import type {
   BrandAccentPalette,
   ThemeMode,
@@ -35,32 +36,16 @@ function handleCloseGallery(): void {
 </script>
 
 <template>
-  <aside
-    v-if="themeStore.logoGalleryOpen"
-    class="gallery-backdrop"
-    role="dialog"
+  <BaseDrawer
+    :open="themeStore.logoGalleryOpen"
+    title="Tema e Logo"
+    subtitle="Clique diretamente na versão escura ou clara da cor desejada para aplicar na hora."
     aria-label="Tema e opções de logo do Extract"
-    @click.self="handleCloseGallery"
+    width="470px"
+    close-label="Fechar painel de tema e logo"
+    @close="handleCloseGallery"
   >
-    <div class="gallery-drawer">
-      <header class="gallery-header">
-        <div>
-          <h2 class="gallery-title">Tema e Logo</h2>
-          <p class="gallery-subtitle">
-            Clique diretamente na versão escura ou clara da cor desejada para aplicar na hora.
-          </p>
-        </div>
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label="Fechar painel de tema e logo"
-          @click="handleCloseGallery"
-        >
-          <X :size="16" :stroke-width="1.75" />
-        </button>
-      </header>
-
-      <div class="gallery-list">
+    <div class="gallery-list">
         <section
           v-for="option in themeStore.paletteOptions"
           :key="option.id"
@@ -124,8 +109,7 @@ function handleCloseGallery(): void {
           </div>
         </section>
       </div>
-    </div>
-  </aside>
+  </BaseDrawer>
 </template>
 
 <style scoped>

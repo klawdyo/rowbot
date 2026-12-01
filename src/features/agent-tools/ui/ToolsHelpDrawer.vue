@@ -10,8 +10,8 @@ import {
   ShieldOff,
   Terminal,
   Trash2,
-  X,
 } from '@lucide/vue';
+import BaseDrawer from '../../../shared/ui/BaseDrawer.vue';
 import { useAgentChatStore } from '../../agent-chat/store/use-agent-chat-store';
 import type { PermissionGrantScope } from '../../permissions/domain/permission-rule.interface';
 import { useWorkspaceStore } from '../../table-workspace/store/use-workspace-store';
@@ -89,36 +89,15 @@ function formatPrivacyLabel(privacy: ToolPrivacyLevel): string {
 </script>
 
 <template>
-  <div
-    v-if="helpStore.drawerOpen"
-    class="drawer-backdrop"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="help-drawer-title"
-    @click.self="helpStore.closeDrawer()"
+  <BaseDrawer
+    :open="helpStore.drawerOpen"
+    title="Ajuda e Ferramentas do Modelo"
+    subtitle="Catálogo vivo das ferramentas que o Extract oferece ao agente e controle de permissões cruas."
+    aria-label="Ajuda e Ferramentas do Modelo"
+    width="560px"
+    close-label="Fechar ajuda e índice de ferramentas"
+    @close="helpStore.closeDrawer()"
   >
-    <aside class="help-drawer">
-      <header class="drawer-header">
-        <div class="header-title-group">
-          <div class="header-title-row">
-            <HelpCircle :size="17" :stroke-width="1.8" class="header-accent-icon" />
-            <h2 id="help-drawer-title" class="drawer-title">Ajuda e Ferramentas do Modelo</h2>
-          </div>
-          <p class="drawer-subtitle">
-            Catálogo vivo das ferramentas que o Extract oferece ao agente e controle de permissões cruas.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          class="close-btn"
-          aria-label="Fechar ajuda e índice de ferramentas"
-          @click="helpStore.closeDrawer()"
-        >
-          <X :size="16" :stroke-width="1.75" />
-        </button>
-      </header>
-
       <!-- Barra de busca e abas de categorias -->
       <div class="drawer-toolbar">
         <label class="search-box">
@@ -333,8 +312,7 @@ function formatPrivacyLabel(privacy: ToolPrivacyLevel): string {
           </article>
         </section>
       </div>
-    </aside>
-  </div>
+  </BaseDrawer>
 </template>
 
 <style scoped>
