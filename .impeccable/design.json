@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "name": "Extract Workbench",
+  "mode": "operate",
+  "source": "src/shared/styles/tokens.css",
+  "verifiedDisposition": "ship",
+  "seedReference": "seed:a7c80012839fe280",
+  "themes": {
+    "dark": {
+      "bgShell": "#141619",
+      "bgSidebar": "#181b20",
+      "bgEditor": "#1d2127",
+      "bgSurface": "#232830",
+      "bgSurfaceHover": "#2a303a",
+      "borderSubtle": "#2b313c",
+      "borderStrong": "#394252",
+      "textPrimary": "#e8ecf2",
+      "textSecondary": "#a4aebd",
+      "textMuted": "#7f8a9c"
+    },
+    "light": {
+      "bgShell": "#eef1f5",
+      "bgSidebar": "#f5f7fa",
+      "bgEditor": "#ffffff",
+      "bgSurface": "#f7f9fb",
+      "bgSurfaceHover": "#eaeff5",
+      "borderSubtle": "#dce2ea",
+      "borderStrong": "#c2cbd7",
+      "textPrimary": "#141923",
+      "textSecondary": "#4a5568",
+      "textMuted": "#647084"
+    }
+  },
+  "accentPalettes": {
+    "cobalt": {
+      "darkPrimary": "#3b8ff7",
+      "darkButtonBg": "#1d5fd1",
+      "darkButtonHover": "#184fb3",
+      "lightButtonBg": "#1d4ed8",
+      "logos": {
+        "dark": "assets/logos/extract-logo-cobalt-dark.svg",
+        "light": "assets/logos/extract-logo-cobalt-light.svg"
+      }
+    },
+    "emerald": {
+      "darkPrimary": "#14b8a6",
+      "darkButtonBg": "#0f766e",
+      "darkButtonHover": "#0d625c",
+      "lightButtonBg": "#0f766e",
+      "logos": {
+        "dark": "assets/logos/extract-logo-emerald-dark.svg",
+        "light": "assets/logos/extract-logo-emerald-light.svg"
+      }
+    },
+    "indigo": {
+      "darkPrimary": "#6366f1",
+      "darkButtonBg": "#4f46e5",
+      "darkButtonHover": "#4338ca",
+      "lightButtonBg": "#4338ca",
+      "logos": {
+        "dark": "assets/logos/extract-logo-indigo-dark.svg",
+        "light": "assets/logos/extract-logo-indigo-light.svg"
+      }
+    },
+    "amber": {
+      "darkPrimary": "#d97706",
+      "darkButtonBg": "#b45309",
+      "darkButtonHover": "#92400e",
+      "lightButtonBg": "#b45309",
+      "logos": {
+        "dark": "assets/logos/extract-logo-amber-dark.svg",
+        "light": "assets/logos/extract-logo-amber-light.svg"
+      }
+    }
+  },
+  "elevation": {
+    "popoverDark": "0 10px 28px rgba(0, 0, 0, 0.42)",
+    "drawerDark": "-8px 0 28px rgba(0, 0, 0, 0.45)",
+    "popoverLight": "0 10px 26px rgba(15, 23, 42, 0.12)",
+    "drawerLight": "-8px 0 28px rgba(15, 23, 42, 0.12)"
+  },
+  "motion": {
+    "interactiveMs": 140,
+    "dropzoneMs": 160,
+    "easing": "ease"
+  },
+  "focusRing": "2px solid var(--accent-primary) with 2px offset"
+}
