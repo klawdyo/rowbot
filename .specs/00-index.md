@@ -21,6 +21,8 @@ Este conjunto de documentos define integralmente os requisitos funcionais, não 
    - Painel inferior estilo VS Code, descoberta dinâmica de agentes via `agy agents` (com fallback para agente padrão e `agy models`), execução com `--dangerously-skip-permissions` e aplicação controlada de alterações na tabela.
 8. **[08 — Interface estilo VS Code, Logo e Validação `/impeccable`](./08-ui-ux-and-branding.md)**
    - Especificação detalhada das telas em Vue (Welcome, Workspace de Extração, Exportação, Chat Inferior), diretrizes da logo monocromática com variantes claro/escuro e protocolo de validação `/impeccable`.
+9. **[09 — Catálogo de Ferramentas do Modelo, Permissões Cruas, Projetos Multi-PDF e Índice de Ajuda](./09-agent-tools-permissions-and-help.md)**
+   - Evolução de projetos para múltiplos PDFs, catálogo unificado de ferramentas expostas ao modelo (tabelas/dados, projetos/cache `~/.extract/`, arquivos na máquina e pesquisa web), motor de permissões por comando/ferramenta base (`once` / `project` / `machine`) e botão/painel de Ajuda embutido.
 
 ## Ordem de Execução do Projeto
 

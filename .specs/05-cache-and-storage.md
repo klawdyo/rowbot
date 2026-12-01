@@ -8,6 +8,7 @@ Este documento especifica como o **Extract** armazena PDFs analisados, dados ext
 
 - **Diretório raiz**: `path.join(os.homedir(), '.extract')` (no Windows: `C:\Users\<usuario>\.extract\`; no macOS/Linux: `/Users/<usuario>/.extract/` ou `/home/<usuario>/.extract/`).
 - **Proibição explícita**: **NUNCA** gravar dados do aplicativo em `Documentos` / `Documents`, `Desktop` ou diretórios temporários voláteis do SO.
+- **Evolução para Projetos Multi-PDF e Permissões**: conforme especificado em [`.specs/09-agent-tools-permissions-and-help.md`](./09-agent-tools-permissions-and-help.md), o diretório `~/.extract/` passa a armazenar também `permissions.json` (permissões no escopo máquina) e projetos com múltiplos arquivos em `~/.extract/projects/<project-id>/files/<file-id>/`, preservando integralmente a regra de nunca gravar em `Documentos`.
 - A resolução do diretório fica encapsulada em um adaptador (`HomeDirectoryCacheAdapter`), que permite injetar um diretório temporário apenas durante testes automatizados (TDD).
 
 ---

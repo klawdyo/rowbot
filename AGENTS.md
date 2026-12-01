@@ -50,6 +50,7 @@ Nenhuma implementação pode violar as regras pétreas abaixo. Todos os detalhes
 | [`.specs/06-xls-export.md`](./.specs/06-xls-export.md) | Exportação `.xlsx` (OpenXML), cabeçalho opcional, seleção e reordenação de colunas |
 | [`.specs/07-antigravity-agent-chat.md`](./.specs/07-antigravity-agent-chat.md) | Painel inferior de chat, descoberta de agentes `agy` e edição assistida da tabela |
 | [`.specs/08-ui-ux-and-branding.md`](./.specs/08-ui-ux-and-branding.md) | Interface estilo VS Code em Vue, temas claro/escuro, logo e validação `/impeccable` |
+| [`.specs/09-agent-tools-permissions-and-help.md`](./.specs/09-agent-tools-permissions-and-help.md) | Catálogo de ferramentas do modelo, permissões cruas (uma vez/projeto/máquina), projetos multi-PDF e índice de ajuda |
 
 ## Planejamento e Execução
 

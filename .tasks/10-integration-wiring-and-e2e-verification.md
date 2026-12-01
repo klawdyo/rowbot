@@ -1,8 +1,8 @@
 # T10 — Integração Ponta a Ponta, PDFs Reais e Validação Final `/impeccable`
 
 - **Status**: Pendente
-- **Dependências**: `T05`, `T06`, `T07`, `T08`, `T09`
-- **Especificações**: `.specs/00-index.md` até `.specs/08-ui-ux-and-branding.md`
+- **Dependências**: `T09`, `T14`, `T15`, `T16`, `T17`
+- **Especificações**: `.specs/00-index.md` até `.specs/09-agent-tools-permissions-and-help.md`
 
 ## Resumo
 Conectar todos os adaptadores reais no Composition Root do Electron Main substituindo `PreviewAppGatewayAdapter` por `ElectronIpcGatewayAdapter`, validar fluxos completos com PDFs multi-página reais (com ruído textual, múltiplas tabelas e erros de CPF/E-mail/Telefone), verificar exportação `.xls`/`.xlsx` abrindo em leitor real e rodar auditoria final `/impeccable` em todas as telas conectadas.

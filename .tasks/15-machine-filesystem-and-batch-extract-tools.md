@@ -1,0 +1,23 @@
+# T15 — Ferramentas de Máquina Local, Sistema de Arquivos e Extração em Lote
+
+- **Status**: Pendente
+- **Dependências**: `T05`, `T11`, `T12`, `T13`
+- **Especificações**: `.specs/03-pdf-extraction-heuristics.md`, `.specs/09-agent-tools-permissions-and-help.md`
+
+## Resumo
+Implementar via TDD as ferramentas que permitem ao modelo navegar diretórios na máquina do usuário, localizar/filtrar arquivos, buscar texto em arquivos locais e executar **extração em lote de uma pasta inteira de PDFs** (tanto agrupando tudo no mesmo projeto quanto criando projetos separados para cada arquivo), sempre protegidas pelo motor de permissões cruas (`T13`).
+
+## Ferramentas Incluídas
+- `fs.list_directory`: lista conteúdo de um diretório com filtro opcional por extensão (`.pdf`, etc.).
+- `fs.find_files`: busca recursiva por glob/nome em diretórios com limite de profundidade e proteção contra loops de symlinks.
+- `fs.search_in_files`: pesquisa textual em arquivos locais não-binários.
+- `fs.stat_file`: consulta metadados de arquivo (tamanho, modificação, tipo).
+- `project.add_pdf_files`: importa lista de PDFs para dentro de um projeto existente.
+- `project.batch_extract_folder`: localiza PDFs em uma pasta (com filtro opcional), extrai tabelas com progresso em tempo real no chat e salva em **um único projeto** ou em **projetos separados** conforme solicitado.
+- `shell.run_command`: execução de comandos base aprovados pelo motor `T13` (`shell:ls`, `shell:dir`, etc.).
+
+## Plano TDD e Critérios de Aceite
+- [ ] Criar portas `ILocalFilesystemPort` e `IShellCommandPort` (`*.interface.ts`) para isolar `node:fs` e `child_process`.
+- [ ] Escrever testes TDD em diretórios temporários cobrindo listagem, busca recursiva, filtro por padrão e extração em lote (modo projeto único e modo múltiplos projetos separados).
+- [ ] Garantir integração obrigatória com `PermissionPolicyService` (`T13`) antes de qualquer acesso a disco/shell.
+- [ ] Incrementar versão semântica em commit `feat(machine-tools): ...`.
