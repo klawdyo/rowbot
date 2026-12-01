@@ -2,22 +2,14 @@
 import {
   AlertCircle,
   CheckCircle2,
-  FileText,
-  FolderArchive,
+  FolderOpen,
   Layers,
   Table2,
+  X,
 } from '@lucide/vue';
 import { useWorkspaceStore } from '../store/use-workspace-store';
 
 const workspaceStore = useWorkspaceStore();
-
-/**
- * Abre um documento diretamente da lista de cache local na barra lateral.
- */
-async function handleSelectCachedEntry(entryId: string): Promise<void> {
-  // Carrega o documento salvo em ~/.extract/cache/<entryId>
-  await workspaceStore.openCachedDocument(entryId);
-}
 
 /**
  * Traduz o identificador do perfil heurístico de extração para rótulo legível em português.
@@ -37,68 +29,72 @@ function formatHeuristicProfileLabel(
 }
 
 /**
- * Seleciona uma tabela específica do PDF ativo para inspeção na grade principal.
+ * Seleciona ou reabre uma tabela do projeto ativo na barra de abas de nível 2.
  */
 function handleSelectTable(tableId: string): void {
-  // Ativa a aba correspondente na store do workspace
+  // Abre a aba se estiver fechada e coloca a tabela em foco
   workspaceStore.selectTable(tableId);
+}
+
+/**
+ * Verifica se a aba de uma tabela está atualmente aberta na barra de abas do projeto ativo.
+ */
+function isTableTabOpen(tableId: string): boolean {
+  // Consulta a lista computada de abas abertas para sinalização sutil na sidebar
+  return workspaceStore.openTablesForActiveDoc.some((tbl) => tbl.id === tableId);
 }
 </script>
 
 <template>
-  <aside class="explorer-sidebar" aria-label="Explorador de cache e tabelas">
+  <aside
+    v-if="workspaceStore.activeDocument"
+    class="explorer-sidebar"
+    aria-label="Estrutura do projeto ativo"
+  >
+    <!-- Cabeçalho exclusivo do projeto atualmente em foco -->
     <div class="sidebar-header">
-      <span class="sidebar-title">Explorador</span>
-      <span class="sidebar-path mono-data" title="Pasta local na home do usuário">~/.extract</span>
+      <div class="project-identity">
+        <span class="sidebar-title" :title="workspaceStore.activeDocument.summary.fileName">
+          {{ workspaceStore.activeDocument.summary.fileName }}
+        </span>
+        <span
+          class="sidebar-path mono-data"
+          :title="workspaceStore.activeDocument.summary.cacheDirectoryPath"
+        >
+          {{ workspaceStore.activeDocument.summary.cacheDirectoryPath }}
+        </span>
+      </div>
+      <button
+        type="button"
+        class="sidebar-close-project"
+        title="Fechar este projeto"
+        aria-label="Fechar projeto ativo"
+        @click="workspaceStore.closeProjectTab(workspaceStore.activeDocument.summary.id)"
+      >
+        <X :size="14" :stroke-width="1.75" />
+      </button>
     </div>
 
     <div class="sidebar-scroll">
-      <!-- Seção de PDFs em cache local -->
+      <!-- Nível 2: Tabelas pertencentes exclusivamente ao projeto ativo -->
       <section class="sidebar-section">
-        <h2 class="sidebar-section-heading">
-          <FolderArchive :size="13" :stroke-width="1.75" />
-          <span>Cache Local</span>
-        </h2>
-
-        <ul class="sidebar-list">
-          <li v-for="entry in workspaceStore.recentEntries" :key="entry.id">
-            <button
-              type="button"
-              class="sidebar-item"
-              :class="{
-                'is-active':
-                  workspaceStore.activeView === 'table' &&
-                  workspaceStore.activeDocument?.summary.id === entry.id,
-              }"
-              @click="handleSelectCachedEntry(entry.id)"
-            >
-              <FileText :size="14" :stroke-width="1.75" class="item-icon" />
-              <span class="item-label" :title="entry.fileName">{{ entry.fileName }}</span>
-              <span
-                v-if="entry.totalIssues > 0"
-                class="item-badge item-badge-error tabular-nums"
-                :title="`${entry.totalIssues} inconsistência(s)`"
-              >
-                {{ entry.totalIssues }}
-              </span>
-              <CheckCircle2
-                v-else
-                :size="13"
-                :stroke-width="2"
-                class="item-ok-icon"
-                title="Sem inconsistências"
-              />
-            </button>
-          </li>
-        </ul>
-      </section>
-
-      <!-- Seção de tabelas extraídas do PDF atualmente aberto -->
-      <section v-if="workspaceStore.activeDocument" class="sidebar-section">
-        <h2 class="sidebar-section-heading">
-          <Layers :size="13" :stroke-width="1.75" />
-          <span>Tabelas Extraídas ({{ workspaceStore.activeDocument.tables.length }})</span>
-        </h2>
+        <div class="sidebar-section-header">
+          <h2 class="sidebar-section-heading">
+            <Layers :size="13" :stroke-width="1.75" />
+            <span>Tabelas ({{ workspaceStore.activeDocument.tables.length }})</span>
+          </h2>
+          <button
+            v-if="
+              workspaceStore.openTablesForActiveDoc.length <
+              workspaceStore.activeDocument.tables.length
+            "
+            type="button"
+            class="reopen-link"
+            @click="workspaceStore.reopenAllTableTabs()"
+          >
+            Reabrir todas
+          </button>
+        </div>
 
         <ul class="sidebar-list">
           <li v-for="table in workspaceStore.activeDocument.tables" :key="table.id">
@@ -109,9 +105,19 @@ function handleSelectTable(tableId: string): void {
                 'is-active':
                   workspaceStore.activeView === 'table' &&
                   workspaceStore.activeTable?.id === table.id,
+                'is-closed-tab': !isTableTabOpen(table.id),
               }"
               @click="handleSelectTable(table.id)"
             >
+              <span
+                class="status-dot"
+                :class="table.issues.length > 0 ? 'dot-error' : 'dot-ok'"
+                :title="
+                  table.issues.length > 0
+                    ? `${table.issues.length} inconsistência(s)`
+                    : 'Tabela sem inconsistências'
+                "
+              />
               <Table2 :size="14" :stroke-width="1.75" class="item-icon" />
               <div class="table-item-text">
                 <span class="item-label" :title="table.name">{{ table.name }}</span>
@@ -125,13 +131,20 @@ function handleSelectTable(tableId: string): void {
               >
                 {{ table.issues.length }}
               </span>
+              <CheckCircle2
+                v-else
+                :size="13"
+                :stroke-width="2"
+                class="item-ok-icon"
+                title="Sem inconsistências"
+              />
             </button>
           </li>
         </ul>
       </section>
 
-      <!-- Diagnósticos das heurísticas multi-página aplicadas -->
-      <section v-if="workspaceStore.activeDocument" class="sidebar-section">
+      <!-- Diagnósticos das heurísticas multi-página aplicadas a este PDF -->
+      <section class="sidebar-section">
         <h2 class="sidebar-section-heading">
           <AlertCircle :size="13" :stroke-width="1.75" />
           <span>Diagnóstico do PDF</span>
@@ -156,6 +169,18 @@ function handleSelectTable(tableId: string): void {
           </div>
         </dl>
       </section>
+
+      <!-- Ação discreta para abrir outros projetos na tela inicial -->
+      <section class="sidebar-footer-section">
+        <button
+          type="button"
+          class="switch-project-btn"
+          @click="workspaceStore.showWelcomeView()"
+        >
+          <FolderOpen :size="13" :stroke-width="1.75" />
+          <span>Abrir ou criar projeto...</span>
+        </button>
+      </section>
     </div>
   </aside>
 </template>
@@ -173,23 +198,54 @@ function handleSelectTable(tableId: string): void {
 }
 
 .sidebar-header {
-  height: 36px;
-  padding: 0 14px;
+  padding: 10px 12px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 8px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.project-identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .sidebar-title {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sidebar-path {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-close-project {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.sidebar-close-project:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .sidebar-scroll {
@@ -207,6 +263,18 @@ function handleSelectTable(tableId: string): void {
   gap: 4px;
 }
 
+.sidebar-section-header {
+  padding: 0 14px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebar-section-header .sidebar-section-heading {
+  padding: 0;
+}
+
 .sidebar-section-heading {
   margin: 0;
   padding: 0 14px 4px;
@@ -216,6 +284,18 @@ function handleSelectTable(tableId: string): void {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--text-secondary);
+}
+
+.reopen-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 11px;
+  color: var(--accent-text);
+}
+
+.reopen-link:hover {
+  text-decoration: underline;
 }
 
 .sidebar-list {
@@ -228,7 +308,7 @@ function handleSelectTable(tableId: string): void {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   padding: 6px 14px;
   border: none;
   background: transparent;
@@ -245,6 +325,25 @@ function handleSelectTable(tableId: string): void {
 .sidebar-item.is-active {
   background-color: var(--accent-soft);
   color: var(--text-primary);
+}
+
+.sidebar-item.is-closed-tab {
+  opacity: 0.72;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-dot.dot-ok {
+  background-color: var(--status-success-text);
+}
+
+.status-dot.dot-error {
+  background-color: var(--status-error-text);
 }
 
 .item-icon {
@@ -320,5 +419,30 @@ function handleSelectTable(tableId: string): void {
   margin: 0;
   color: var(--text-primary);
   font-weight: 500;
+}
+
+.sidebar-footer-section {
+  margin-top: auto;
+  padding: 10px 14px 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.switch-project-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-editor);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.switch-project-btn:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 </style>

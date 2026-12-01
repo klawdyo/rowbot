@@ -12,8 +12,13 @@ import {
   Search,
   Table2,
   Type,
+  User,
+  Wand2,
+  X,
 } from '@lucide/vue';
 import type { SemanticColumnType } from '../../data-validation/domain/cell-validation-issue.interface';
+import type { ColumnFormatMode } from '../../data-validation/domain/column-format-mode.interface';
+import { getColumnFormatOptions } from '../../data-validation/domain/deterministic-column-formatter.service';
 import { formatSemanticLabel } from '../../data-validation/domain/validation-br.service';
 import { useExportStore } from '../../xls-export/store/use-export-store';
 import { useWorkspaceStore } from '../store/use-workspace-store';
@@ -29,12 +34,9 @@ const selectedProfile = ref<'standard' | 'dense-columns' | 'loose-alignment'>('s
  * Conta quantas inconsistências existem atualmente em uma coluna específica da tabela ativa.
  */
 function countIssuesInColumn(columnId: string): number {
-  // Interrompe caso não exista tabela aberta
   if (!workspaceStore.activeTable) {
     return 0;
   }
-
-  // Soma todas as inconsistências associadas ao columnId informado
   return workspaceStore.activeTable.issues.filter((issue) => issue.columnId === columnId).length;
 }
 
@@ -42,7 +44,6 @@ function countIssuesInColumn(columnId: string): number {
  * Consulta a inconsistência de uma célula específica a partir do índice reativo da store.
  */
 function getCellIssue(rowId: string, columnId: string) {
-  // Busca em O(1) no mapa indexado da tabela ativa
   return workspaceStore.activeIssueMap.get(`${rowId}::${columnId}`) ?? null;
 }
 
@@ -50,21 +51,17 @@ function getCellIssue(rowId: string, columnId: string) {
  * Inicia a edição inline de uma célula para correção manual imediata.
  */
 function startCellEdit(rowId: string, columnId: string, currentValue: string): void {
-  // Registra a chave da célula em edição e carrega o valor atual no rascunho
   editingKey.value = `${rowId}::${columnId}`;
   editingDraft.value = currentValue;
 }
 
 /**
- * Confirma a edição inline e dispara a revalidação imediata via validation-br.
+ * Confirma a edição inline, revalida imediatamente e persiste no working-state.json.
  */
 function commitCellEdit(rowId: string, columnId: string): void {
-  // Evita confirmação duplicada caso o editor já tenha sido encerrado
   if (editingKey.value !== `${rowId}::${columnId}`) {
     return;
   }
-
-  // Salva o valor editado na store (que reaudita automaticamente) e limpa o estado de edição
   workspaceStore.updateCellValue(rowId, columnId, editingDraft.value);
   editingKey.value = null;
   editingDraft.value = '';
@@ -74,33 +71,54 @@ function commitCellEdit(rowId: string, columnId: string): void {
  * Cancela a edição inline restaurando o valor anterior sem modificar a tabela.
  */
 function cancelCellEdit(): void {
-  // Limpa a chave em edição e descarta o rascunho
   editingKey.value = null;
   editingDraft.value = '';
 }
 
 /**
- * Altera manualmente o tipo semântico de uma coluna através do seletor no cabeçalho.
+ * Altera manualmente o tipo semântico de uma coluna, regera a validação e persiste a alteração.
  */
 function handleColumnTypeChange(columnId: string, event: Event): void {
-  // Extrai o novo tipo escolhido e dispara revalidação na store
   const target = event.target as HTMLSelectElement;
   workspaceStore.setColumnSemanticType(columnId, target.value as SemanticColumnType);
+}
+
+/**
+ * Aplica uma formatação determinística local escolhida no cabeçalho da coluna (mask, raw, redact, PT-BR).
+ */
+function handleColumnFormatSelect(columnId: string, event: Event): void {
+  // Extrai o modo selecionado, aplica localmente e reseta o select para o rótulo neutro
+  const target = event.target as HTMLSelectElement;
+  const chosenMode = target.value as ColumnFormatMode | '';
+  if (!chosenMode) {
+    return;
+  }
+  workspaceStore.formatColumnDeterministically(columnId, chosenMode);
+  target.value = '';
+}
+
+/**
+ * Fecha uma aba de tabela quando clicada com o botão do meio (scroll do mouse).
+ */
+function handleTableTabMiddleClick(tableId: string, event: MouseEvent): void {
+  // Verifica explicitamente o botão do meio (button === 1) no evento auxclick
+  if (event.button === 1) {
+    event.preventDefault();
+    workspaceStore.closeTableTab(tableId);
+  }
 }
 
 /**
  * Reprocessa o PDF preservado em ~/.extract/ aplicando o perfil heurístico escolhido.
  */
 async function handleReprocessFromCache(): Promise<void> {
-  // Solicita reprocessamento à store do workspace
   await workspaceStore.reprocessActiveDocument(selectedProfile.value);
 }
 
 /**
- * Abre o drawer de exportação XLS/XLSX preenchido com as colunas da tabela ativa.
+ * Abre o drawer de exportação .xlsx preenchido com as colunas da tabela ativa.
  */
 function handleOpenExport(): void {
-  // Garante existência de tabela ativa antes de abrir a configuração de exportação
   if (!workspaceStore.activeTable) {
     return;
   }
@@ -109,21 +127,32 @@ function handleOpenExport(): void {
 </script>
 
 <template>
-  <div v-if="workspaceStore.activeDocument && workspaceStore.activeTable" class="review-shell">
-    <!-- Barra de abas das tabelas extraídas do PDF -->
-    <div class="table-tabs-bar" role="tablist" aria-label="Tabelas detectadas no PDF">
-      <button
-        v-for="table in workspaceStore.activeDocument.tables"
+  <div v-if="workspaceStore.activeDocument" class="review-shell">
+    <!-- Nível 2: Barra de abas fecháveis das tabelas do projeto ativo (hover X + clique no scroll + marcador de status) -->
+    <div class="table-tabs-bar" role="tablist" aria-label="Tabelas abertas do projeto">
+      <div
+        v-for="table in workspaceStore.openTablesForActiveDoc"
         :key="table.id"
-        type="button"
-        role="tab"
         class="table-tab"
-        :aria-selected="workspaceStore.activeTable.id === table.id"
-        :class="{ 'is-active': workspaceStore.activeTable.id === table.id }"
+        role="tab"
+        tabindex="0"
+        :aria-selected="workspaceStore.activeTable?.id === table.id"
+        :class="{ 'is-active': workspaceStore.activeTable?.id === table.id }"
         @click="workspaceStore.selectTable(table.id)"
+        @keydown.enter="workspaceStore.selectTable(table.id)"
+        @auxclick="handleTableTabMiddleClick(table.id, $event)"
       >
+        <span
+          class="tab-status-dot"
+          :class="table.issues.length > 0 ? 'dot-error' : 'dot-ok'"
+          :title="
+            table.issues.length > 0
+              ? `${table.issues.length} inconsistência(s) nesta tabela`
+              : 'Tabela validada sem erros'
+          "
+        />
         <Table2 :size="13" :stroke-width="1.75" />
-        <span>{{ table.name }}</span>
+        <span class="tab-label">{{ table.name }}</span>
         <span class="tab-pages tabular-nums">p.{{ table.pageRange.start }}–{{ table.pageRange.end }}</span>
         <span
           v-if="table.issues.length > 0"
@@ -131,229 +160,283 @@ function handleOpenExport(): void {
         >
           {{ table.issues.length }}
         </span>
+        <button
+          type="button"
+          class="tab-close-btn"
+          :title="`Fechar aba ${table.name} (ou clique com o scroll)`"
+          :aria-label="`Fechar aba ${table.name}`"
+          @click.stop="workspaceStore.closeTableTab(table.id)"
+        >
+          <X :size="12" :stroke-width="2" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Estado limpo quando o usuário fechou todas as abas de tabela do projeto -->
+    <div v-if="!workspaceStore.activeTable" class="no-table-open-state">
+      <Table2 :size="28" :stroke-width="1.5" class="empty-table-icon" />
+      <h2 class="empty-table-title">Nenhuma tabela aberta neste projeto</h2>
+      <p class="empty-table-copy">
+        Selecione uma tabela na barra lateral à esquerda ou reabra todas as tabelas extraídas de
+        <strong>{{ workspaceStore.activeDocument.summary.fileName }}</strong>.
+      </p>
+      <button type="button" class="primary-btn" @click="workspaceStore.reopenAllTableTabs()">
+        Reabrir todas as tabelas
       </button>
     </div>
 
-    <!-- Banner consultivo quando múltiplas tabelas têm as mesmas colunas na mesma ordem -->
-    <div
-      v-for="group in workspaceStore.pendingMergeGroups"
-      :key="group.groupId"
-      class="merge-banner"
-      role="region"
-      aria-label="Consulta de unificação de tabelas compatíveis"
-    >
-      <div class="merge-banner-info">
-        <GitMerge :size="16" :stroke-width="1.75" class="merge-icon" />
-        <div>
-          <strong class="merge-title">
-            {{ group.tableIds.length }} tabelas compartilham as mesmas colunas na mesma ordem
-          </strong>
-          <p class="merge-desc">
-            Colunas em comum: {{ group.sharedHeaders.join(' · ') }}. Deseja unificar em uma única planilha ou manter em abas separadas?
-          </p>
+    <template v-else>
+      <!-- Banner consultivo quando múltiplas tabelas têm as mesmas colunas na mesma ordem -->
+      <div
+        v-for="group in workspaceStore.pendingMergeGroups"
+        :key="group.groupId"
+        class="merge-banner"
+        role="region"
+        aria-label="Consulta de unificação de tabelas compatíveis"
+      >
+        <div class="merge-banner-info">
+          <GitMerge :size="16" :stroke-width="1.75" class="merge-icon" />
+          <div>
+            <strong class="merge-title">
+              {{ group.tableIds.length }} tabelas compartilham as mesmas colunas na mesma ordem
+            </strong>
+            <p class="merge-desc">
+              Colunas em comum: {{ group.sharedHeaders.join(' · ') }}. Deseja unificar em uma única planilha ou manter em abas separadas?
+            </p>
+          </div>
         </div>
-      </div>
-      <div class="merge-actions">
-        <button
-          type="button"
-          class="primary-btn"
-          @click="workspaceStore.mergeCompatibleTables(group.groupId)"
-        >
-          Unificar tabelas
-        </button>
-        <button
-          type="button"
-          class="secondary-btn"
-          @click="workspaceStore.keepTablesSeparate(group.groupId)"
-        >
-          Manter separadas
-        </button>
-      </div>
-    </div>
-
-    <!-- Barra de ferramentas da tabela: busca, filtro de inconsistências, reprocessar e exportar -->
-    <div class="toolbar">
-      <div class="toolbar-left">
-        <label class="search-field">
-          <Search :size="14" :stroke-width="1.75" class="search-icon" />
-          <input
-            v-model="workspaceStore.searchQuery"
-            type="search"
-            placeholder="Filtrar por texto, CPF, e-mail ou telefone..."
-            aria-label="Filtrar linhas da tabela"
-          />
-        </label>
-
-        <div class="segmented-filter" role="group" aria-label="Filtro de status das linhas">
+        <div class="merge-actions">
           <button
             type="button"
-            class="seg-btn tabular-nums"
-            :class="{ 'is-active': workspaceStore.rowFilter === 'all' }"
-            @click="workspaceStore.rowFilter = 'all'"
+            class="primary-btn"
+            @click="workspaceStore.mergeCompatibleTables(group.groupId)"
           >
-            Todas ({{ workspaceStore.activeTable.rows.length }})
+            Unificar tabelas
           </button>
-          <button
-            type="button"
-            class="seg-btn tabular-nums"
-            :class="{ 'is-active': workspaceStore.rowFilter === 'issues' }"
-            @click="workspaceStore.rowFilter = 'issues'"
-          >
-            Inconsistências ({{ workspaceStore.rowsWithIssuesCount }})
-          </button>
-          <button
-            type="button"
-            class="seg-btn tabular-nums"
-            :class="{ 'is-active': workspaceStore.rowFilter === 'valid' }"
-            @click="workspaceStore.rowFilter = 'valid'"
-          >
-            Válidas ({{ workspaceStore.activeTable.rows.length - workspaceStore.rowsWithIssuesCount }})
-          </button>
-        </div>
-      </div>
-
-      <div class="toolbar-right">
-        <div class="reprocess-group">
-          <select
-            v-model="selectedProfile"
-            class="profile-select"
-            aria-label="Perfil heurístico de reprocessamento"
-          >
-            <option value="standard">Heurística: Padrão</option>
-            <option value="dense-columns">Heurística: Colunas Densas</option>
-            <option value="loose-alignment">Heurística: Alinhamento Flexível</option>
-          </select>
           <button
             type="button"
             class="secondary-btn"
-            :disabled="workspaceStore.isBusy"
-            @click="handleReprocessFromCache"
+            @click="workspaceStore.keepTablesSeparate(group.groupId)"
           >
-            <RefreshCw :size="13" :stroke-width="1.75" />
-            <span>Reprocessar</span>
+            Manter separadas
           </button>
         </div>
-
-        <button type="button" class="primary-btn" @click="handleOpenExport">
-          <Download :size="14" :stroke-width="1.75" />
-          <span>Exportar XLSX</span>
-        </button>
       </div>
-    </div>
 
-    <!-- Grade tabular principal com cabeçalho fixo, trilhos semânticos e edição inline -->
-    <div class="grid-viewport">
-      <table class="data-grid">
-        <thead>
-          <tr>
-            <th class="col-index">#</th>
-            <th class="col-page">Pág.</th>
-            <th
-              v-for="column in workspaceStore.activeTable.columns"
-              :key="column.id"
-              class="col-data-header"
-              :class="{
-                'has-column-issues': countIssuesInColumn(column.id) > 0,
-                'is-semantic-column': column.semanticType !== 'generic',
-              }"
+      <!-- Barra de ferramentas da tabela -->
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <label class="search-field">
+            <Search :size="14" :stroke-width="1.75" class="search-icon" />
+            <input
+              v-model="workspaceStore.searchQuery"
+              type="search"
+              placeholder="Filtrar por texto, CPF, e-mail ou telefone..."
+              aria-label="Filtrar linhas da tabela"
+            />
+          </label>
+
+          <div class="segmented-filter" role="group" aria-label="Filtro de status das linhas">
+            <button
+              type="button"
+              class="seg-btn tabular-nums"
+              :class="{ 'is-active': workspaceStore.rowFilter === 'all' }"
+              @click="workspaceStore.rowFilter = 'all'"
             >
-              <div class="header-top-row">
-                <span class="header-name">{{ column.header }}</span>
-                <span
-                  v-if="countIssuesInColumn(column.id) > 0"
-                  class="col-issue-pill tabular-nums"
-                  :title="`${countIssuesInColumn(column.id)} valor(es) fora do padrão nesta coluna`"
-                >
-                  <AlertTriangle :size="11" :stroke-width="2" />
-                  {{ countIssuesInColumn(column.id) }} inválido(s)
-                </span>
-                <span
-                  v-else-if="column.semanticType !== 'generic'"
-                  class="col-ok-pill"
-                  title="Todos os valores desta coluna foram validados com sucesso"
-                >
-                  <CheckCircle2 :size="11" :stroke-width="2" />
-                  OK
-                </span>
-              </div>
-
-              <div class="header-semantic-row">
-                <span class="semantic-icon">
-                  <Mail v-if="column.semanticType === 'email'" :size="12" :stroke-width="1.75" />
-                  <IdCard v-else-if="column.semanticType === 'cpf'" :size="12" :stroke-width="1.75" />
-                  <Phone v-else-if="column.semanticType === 'phone'" :size="12" :stroke-width="1.75" />
-                  <Type v-else :size="12" :stroke-width="1.75" />
-                </span>
-                <select
-                  :value="column.semanticType"
-                  class="semantic-select"
-                  :aria-label="`Tipo semântico da coluna ${column.header}`"
-                  @change="handleColumnTypeChange(column.id, $event)"
-                >
-                  <option value="generic">Texto</option>
-                  <option value="email">E-mail (validation-br)</option>
-                  <option value="cpf">CPF (validation-br)</option>
-                  <option value="phone">Telefone (validation-br)</option>
-                </select>
-              </div>
-            </th>
-          </tr>
-        </thead>
-
-        <tbody>
-          <tr
-            v-for="(row, rowIndex) in workspaceStore.filteredRows"
-            :key="row.id"
-            class="data-row"
-          >
-            <td class="cell-index tabular-nums">{{ rowIndex + 1 }}</td>
-            <td class="cell-page tabular-nums">p.{{ row.sourcePage }}</td>
-
-            <td
-              v-for="column in workspaceStore.activeTable.columns"
-              :key="`${row.id}-${column.id}`"
-              class="cell-data"
-              :class="{
-                'is-invalid': Boolean(getCellIssue(row.id, column.id)),
-                'tabular-nums': column.semanticType === 'cpf' || column.semanticType === 'phone',
-              }"
-              :title="
-                getCellIssue(row.id, column.id)?.message ??
-                'Clique duas vezes para editar o valor desta célula'
-              "
-              @dblclick="startCellEdit(row.id, column.id, row.cells[column.id] ?? '')"
+              Todas ({{ workspaceStore.activeTable.rows.length }})
+            </button>
+            <button
+              type="button"
+              class="seg-btn tabular-nums"
+              :class="{ 'is-active': workspaceStore.rowFilter === 'issues' }"
+              @click="workspaceStore.rowFilter = 'issues'"
             >
-              <input
-                v-if="editingKey === `${row.id}::${column.id}`"
-                v-model="editingDraft"
-                type="text"
-                class="inline-cell-input"
-                autofocus
-                @blur="commitCellEdit(row.id, column.id)"
-                @keydown.enter="commitCellEdit(row.id, column.id)"
-                @keydown.escape="cancelCellEdit"
-              />
-              <div v-else class="cell-content">
-                <span class="cell-value">{{ row.cells[column.id] || '—' }}</span>
-                <span
-                  v-if="getCellIssue(row.id, column.id)"
-                  class="cell-error-tag"
-                >
-                  <AlertTriangle :size="12" :stroke-width="2" />
-                  <span>{{ formatSemanticLabel(column.semanticType) }} inválido</span>
-                </span>
-              </div>
-            </td>
-          </tr>
+              Inconsistências ({{ workspaceStore.rowsWithIssuesCount }})
+            </button>
+            <button
+              type="button"
+              class="seg-btn tabular-nums"
+              :class="{ 'is-active': workspaceStore.rowFilter === 'valid' }"
+              @click="workspaceStore.rowFilter = 'valid'"
+            >
+              Válidas ({{ workspaceStore.activeTable.rows.length - workspaceStore.rowsWithIssuesCount }})
+            </button>
+          </div>
+        </div>
 
-          <tr v-if="workspaceStore.filteredRows.length === 0">
-            <td :colspan="workspaceStore.activeTable.columns.length + 2" class="empty-grid-cell">
-              Nenhuma linha corresponde ao filtro atual. Limpe a busca ou alterne para "Todas".
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+        <div class="toolbar-right">
+          <div class="reprocess-group">
+            <select
+              v-model="selectedProfile"
+              class="profile-select"
+              aria-label="Perfil heurístico de reprocessamento"
+            >
+              <option value="standard">Heurística: Padrão</option>
+              <option value="dense-columns">Heurística: Colunas Densas</option>
+              <option value="loose-alignment">Heurística: Alinhamento Flexível</option>
+            </select>
+            <button
+              type="button"
+              class="secondary-btn"
+              :disabled="workspaceStore.isBusy"
+              @click="handleReprocessFromCache"
+            >
+              <RefreshCw :size="13" :stroke-width="1.75" />
+              <span>Reprocessar</span>
+            </button>
+          </div>
+
+          <button type="button" class="primary-btn" @click="handleOpenExport">
+            <Download :size="14" :stroke-width="1.75" />
+            <span>Exportar XLSX</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Grade tabular principal com cabeçalhos limpos e formatação determinística por coluna -->
+      <div class="grid-viewport">
+        <table class="data-grid">
+          <thead>
+            <tr>
+              <th class="col-index">#</th>
+              <th class="col-page">Pág.</th>
+              <th
+                v-for="column in workspaceStore.activeTable.columns"
+                :key="column.id"
+                class="col-data-header"
+                :class="{
+                  'has-column-issues': countIssuesInColumn(column.id) > 0,
+                  'is-semantic-column': column.semanticType !== 'generic',
+                }"
+              >
+                <div class="header-top-row">
+                  <span class="header-name">{{ column.header }}</span>
+                  <span
+                    v-if="countIssuesInColumn(column.id) > 0"
+                    class="col-issue-pill tabular-nums"
+                    :title="`${countIssuesInColumn(column.id)} valor(es) fora do padrão nesta coluna`"
+                  >
+                    <AlertTriangle :size="11" :stroke-width="2" />
+                    {{ countIssuesInColumn(column.id) }} inválido(s)
+                  </span>
+                  <span
+                    v-else-if="
+                      column.semanticType === 'cpf' ||
+                      column.semanticType === 'email' ||
+                      column.semanticType === 'phone'
+                    "
+                    class="col-ok-pill"
+                    title="Todos os valores desta coluna foram validados com sucesso"
+                  >
+                    <CheckCircle2 :size="11" :stroke-width="2" />
+                    OK
+                  </span>
+                </div>
+
+                <!-- Tipo semântico limpo (sem nome de biblioteca) + formatador determinístico local -->
+                <div class="header-semantic-row">
+                  <span class="semantic-icon">
+                    <Mail v-if="column.semanticType === 'email'" :size="12" :stroke-width="1.75" />
+                    <IdCard v-else-if="column.semanticType === 'cpf'" :size="12" :stroke-width="1.75" />
+                    <Phone v-else-if="column.semanticType === 'phone'" :size="12" :stroke-width="1.75" />
+                    <User v-else-if="column.semanticType === 'name'" :size="12" :stroke-width="1.75" />
+                    <Type v-else :size="12" :stroke-width="1.75" />
+                  </span>
+                  <select
+                    :value="column.semanticType"
+                    class="semantic-select"
+                    :aria-label="`Tipo da coluna ${column.header}`"
+                    @change="handleColumnTypeChange(column.id, $event)"
+                  >
+                    <option value="generic">Texto</option>
+                    <option value="name">Nome</option>
+                    <option value="email">E-mail</option>
+                    <option value="cpf">CPF</option>
+                    <option value="phone">Telefone</option>
+                  </select>
+
+                  <div
+                    v-if="getColumnFormatOptions(column.semanticType).length > 0"
+                    class="format-picker"
+                    title="Formatação determinística local (sem envio de dados à nuvem)"
+                  >
+                    <Wand2 :size="11" :stroke-width="1.75" class="format-icon" />
+                    <select
+                      value=""
+                      class="format-select"
+                      :aria-label="`Formatar coluna ${column.header}`"
+                      @change="handleColumnFormatSelect(column.id, $event)"
+                    >
+                      <option value="">Formatar...</option>
+                      <option
+                        v-for="opt in getColumnFormatOptions(column.semanticType)"
+                        :key="opt.mode"
+                        :value="opt.mode"
+                      >
+                        {{ opt.label }}
+                      </option>
+                    </select>
+                  </div>
+                </div>
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr
+              v-for="(row, rowIndex) in workspaceStore.filteredRows"
+              :key="row.id"
+              class="data-row"
+            >
+              <td class="cell-index tabular-nums">{{ rowIndex + 1 }}</td>
+              <td class="cell-page tabular-nums">p.{{ row.sourcePage }}</td>
+
+              <td
+                v-for="column in workspaceStore.activeTable.columns"
+                :key="`${row.id}-${column.id}`"
+                class="cell-data"
+                :class="{
+                  'is-invalid': Boolean(getCellIssue(row.id, column.id)),
+                  'tabular-nums': column.semanticType === 'cpf' || column.semanticType === 'phone',
+                }"
+                :title="
+                  getCellIssue(row.id, column.id)?.message ??
+                  'Clique duas vezes para editar e salvar automaticamente'
+                "
+                @dblclick="startCellEdit(row.id, column.id, row.cells[column.id] ?? '')"
+              >
+                <input
+                  v-if="editingKey === `${row.id}::${column.id}`"
+                  v-model="editingDraft"
+                  type="text"
+                  class="inline-cell-input"
+                  autofocus
+                  @blur="commitCellEdit(row.id, column.id)"
+                  @keydown.enter="commitCellEdit(row.id, column.id)"
+                  @keydown.escape="cancelCellEdit"
+                />
+                <div v-else class="cell-content">
+                  <span class="cell-value">{{ row.cells[column.id] || '—' }}</span>
+                  <span
+                    v-if="getCellIssue(row.id, column.id)"
+                    class="cell-error-tag"
+                  >
+                    <AlertTriangle :size="12" :stroke-width="2" />
+                    <span>{{ formatSemanticLabel(column.semanticType) }} inválido</span>
+                  </span>
+                </div>
+              </td>
+            </tr>
+
+            <tr v-if="workspaceStore.filteredRows.length === 0">
+              <td :colspan="workspaceStore.activeTable.columns.length + 2" class="empty-grid-cell">
+                Nenhuma linha corresponde ao filtro atual. Limpe a busca ou alterne para "Todas".
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -368,20 +451,22 @@ function handleOpenExport(): void {
 }
 
 .table-tabs-bar {
+  min-height: 36px;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 2px;
-  padding: 6px 12px 0;
+  padding: 5px 10px 0;
   background-color: var(--bg-sidebar);
   border-bottom: 1px solid var(--border-subtle);
   overflow-x: auto;
+  flex-shrink: 0;
 }
 
 .table-tab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 12px;
+  padding: 5px 8px 5px 11px;
   border: 1px solid transparent;
   border-bottom: none;
   border-radius: 5px 5px 0 0;
@@ -389,6 +474,8 @@ function handleOpenExport(): void {
   color: var(--text-secondary);
   font-size: 12px;
   white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
 }
 
 .table-tab:hover {
@@ -401,6 +488,28 @@ function handleOpenExport(): void {
   border-color: var(--border-subtle);
   color: var(--text-primary);
   font-weight: 500;
+  box-shadow: inset 0 1px 0 var(--accent-primary);
+}
+
+.tab-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tab-status-dot.dot-ok {
+  background-color: var(--status-success-text);
+}
+
+.tab-status-dot.dot-error {
+  background-color: var(--status-error-text);
+}
+
+.tab-label {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tab-pages {
@@ -409,13 +518,68 @@ function handleOpenExport(): void {
 }
 
 .tab-issue-count {
-  padding: 0 6px;
+  padding: 0 5px;
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 600;
   color: var(--status-error-text);
   background-color: var(--status-error-bg);
   border: 1px solid var(--status-error-border);
+}
+
+/* Botão fechar no padrão VS Code: aparece no hover ou na aba ativa */
+.tab-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 110ms ease, background-color 110ms ease, color 110ms ease;
+}
+
+.table-tab:hover .tab-close-btn,
+.table-tab.is-active .tab-close-btn,
+.tab-close-btn:focus-visible {
+  opacity: 1;
+}
+
+.tab-close-btn:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.no-table-open-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px;
+  text-align: center;
+}
+
+.empty-table-icon {
+  color: var(--text-muted);
+}
+
+.empty-table-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.empty-table-copy {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  max-width: 48ch;
 }
 
 .merge-banner {
@@ -610,7 +774,7 @@ function handleOpenExport(): void {
 }
 
 .col-data-header {
-  min-width: 175px;
+  min-width: 154px;
 }
 
 .col-data-header.is-semantic-column {
@@ -671,15 +835,40 @@ function handleOpenExport(): void {
 .semantic-icon {
   display: inline-flex;
   color: var(--accent-text);
+  flex-shrink: 0;
 }
 
 .semantic-select {
-  width: 100%;
+  flex: 1;
+  min-width: 78px;
   padding: 2px 5px;
   border-radius: 4px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-input);
   color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.format-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.format-icon {
+  position: absolute;
+  left: 5px;
+  color: var(--accent-text);
+  pointer-events: none;
+}
+
+.format-select {
+  width: 82px;
+  padding: 2px 3px 2px 18px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
   font-size: 11px;
 }
 

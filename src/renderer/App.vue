@@ -6,14 +6,15 @@ import {
   Bot,
   CheckCircle2,
   Download,
-  FolderArchive,
+  FileText,
   Home,
+  Layers,
   Moon,
   Palette,
   PanelBottom,
   PanelLeft,
+  Plus,
   Sun,
-  Table2,
   Upload,
   X,
 } from '@lucide/vue';
@@ -37,10 +38,9 @@ const chatStore = useAgentChatStore();
 const globalDragCounter = ref<number>(0);
 
 /**
- * Carrega os registros recentes persistidos em ~/.extract/ ao montar a aplicação.
+ * Carrega os projetos recentes persistidos em ~/.extract/ ao montar a aplicação.
  */
 onMounted(async () => {
-  // Inicializa a lista de extrações recentes para Welcome e Sidebar
   await workspaceStore.loadRecentEntries();
 });
 
@@ -48,7 +48,6 @@ onMounted(async () => {
  * Incrementa o contador de drag global para exibir o overlay de soltura de PDF sobre toda a janela.
  */
 function handleWindowDragEnter(event: DragEvent): void {
-  // Ativa o overlay apenas quando o arraste contém arquivos
   if (event.dataTransfer?.types.includes('Files')) {
     globalDragCounter.value += 1;
   }
@@ -58,7 +57,6 @@ function handleWindowDragEnter(event: DragEvent): void {
  * Mantém o evento dragover ativo para permitir soltura de PDFs em qualquer área do workbench.
  */
 function handleWindowDragOver(event: DragEvent): void {
-  // Previne o navegador de abrir o PDF na aba
   if (event.dataTransfer?.types.includes('Files')) {
     event.preventDefault();
   }
@@ -68,19 +66,16 @@ function handleWindowDragOver(event: DragEvent): void {
  * Decrementa o contador de drag global ao sair de elementos filhos da janela.
  */
 function handleWindowDragLeave(): void {
-  // Garante que o contador nunca fique negativo
   globalDragCounter.value = Math.max(0, globalDragCounter.value - 1);
 }
 
 /**
- * Recebe um PDF solto sobre qualquer ponto da janela e inicia a extração imediatamente.
+ * Recebe um PDF solto sobre qualquer ponto da janela e abre o novo projeto na Title Bar.
  */
 async function handleWindowDrop(event: DragEvent): Promise<void> {
-  // Reseta o overlay global e previne abertura nativa do arquivo
   event.preventDefault();
   globalDragCounter.value = 0;
 
-  // Extrai o primeiro arquivo solto, resolve caminho nativo no Electron e dispara a ingestão no cache ~/.extract/
   const droppedFile = event.dataTransfer?.files?.[0];
   if (!droppedFile) {
     return;
@@ -94,10 +89,20 @@ async function handleWindowDrop(event: DragEvent): Promise<void> {
 }
 
 /**
- * Abre o drawer de exportação XLS/XLSX quando existir uma tabela ativa no editor.
+ * Fecha uma aba de projeto na Title Bar ao clicar com o botão do meio (scroll do mouse).
+ */
+function handleProjectTabMiddleClick(entryId: string, event: MouseEvent): void {
+  // Verifica clique do botão central (button === 1) no padrão VS Code / navegador
+  if (event.button === 1) {
+    event.preventDefault();
+    workspaceStore.closeProjectTab(entryId);
+  }
+}
+
+/**
+ * Abre o drawer de exportação .xlsx quando existir uma tabela ativa no projeto em foco.
  */
 function handleOpenExportFromShell(): void {
-  // Abre a configuração de exportação para a tabela atual
   if (workspaceStore.activeTable) {
     exportStore.openDrawerForTable(workspaceStore.activeTable);
   }
@@ -107,7 +112,6 @@ function handleOpenExportFromShell(): void {
  * Retorna o nome legível da paleta monocromática atualmente aplicada à logo.
  */
 function getActivePaletteLabel(): string {
-  // Busca o metadado da paleta selecionada na store de tema
   const found = themeStore.paletteOptions.find((opt) => opt.id === themeStore.accentPalette);
   return found?.label ?? themeStore.accentPalette;
 }
@@ -121,13 +125,13 @@ function getActivePaletteLabel(): string {
     @dragleave="handleWindowDragLeave"
     @drop="handleWindowDrop"
   >
-    <!-- Barra superior estilo VS Code Title Bar -->
+    <!-- NÍVEL 1 — Title Bar com abas de Projetos (PDFs) abertos simultaneamente -->
     <header class="title-bar">
       <div class="title-left">
         <button
           type="button"
           class="brand-home-btn"
-          title="Voltar para a tela inicial"
+          title="Ir para a tela inicial de projetos"
           @click="workspaceStore.showWelcomeView()"
         >
           <ExtractLogo
@@ -138,9 +142,67 @@ function getActivePaletteLabel(): string {
           <span class="app-title">Extract</span>
         </button>
 
-        <span v-if="workspaceStore.activeDocument" class="active-doc-crumb">
-          / {{ workspaceStore.activeDocument.summary.fileName }}
-        </span>
+        <!-- Abas de projetos abertos (múltiplos PDFs simultâneos com status, hover X e clique no scroll) -->
+        <div
+          class="project-tabs-strip"
+          role="tablist"
+          aria-label="Projetos PDF abertos"
+        >
+          <div
+            v-for="doc in workspaceStore.openDocuments"
+            :key="doc.summary.id"
+            class="project-tab"
+            role="tab"
+            tabindex="0"
+            :aria-selected="
+              workspaceStore.activeView === 'table' &&
+              workspaceStore.activeDocumentId === doc.summary.id
+            "
+            :class="{
+              'is-active':
+                workspaceStore.activeView === 'table' &&
+                workspaceStore.activeDocumentId === doc.summary.id,
+            }"
+            @click="workspaceStore.activateProjectTab(doc.summary.id)"
+            @keydown.enter="workspaceStore.activateProjectTab(doc.summary.id)"
+            @auxclick="handleProjectTabMiddleClick(doc.summary.id, $event)"
+          >
+            <span
+              class="project-status-dot"
+              :class="doc.summary.totalIssues > 0 ? 'dot-error' : 'dot-ok'"
+              :title="
+                doc.summary.totalIssues > 0
+                  ? `${doc.summary.totalIssues} inconsistência(s) neste projeto`
+                  : 'Projeto validado sem erros'
+              "
+            />
+            <FileText :size="12" :stroke-width="1.75" class="project-tab-icon" />
+            <span class="project-tab-name" :title="doc.summary.fileName">
+              {{ doc.summary.fileName }}
+            </span>
+            <button
+              type="button"
+              class="project-close-btn"
+              :title="`Fechar projeto ${doc.summary.fileName} (ou clique com o scroll)`"
+              :aria-label="`Fechar projeto ${doc.summary.fileName}`"
+              @click.stop="workspaceStore.closeProjectTab(doc.summary.id)"
+            >
+              <X :size="12" :stroke-width="2" />
+            </button>
+          </div>
+
+          <!-- Botão + para abrir outro projeto ou criar novo via tela Welcome -->
+          <button
+            type="button"
+            class="new-project-tab-btn"
+            :class="{ 'is-active': workspaceStore.activeView === 'welcome' }"
+            title="Abrir projeto existente ou iniciar novo PDF"
+            aria-label="Abrir ou criar projeto"
+            @click="workspaceStore.showWelcomeView()"
+          >
+            <Plus :size="14" :stroke-width="2" />
+          </button>
+        </div>
       </div>
 
       <div class="title-actions">
@@ -167,11 +229,12 @@ function getActivePaletteLabel(): string {
         </button>
 
         <button
+          v-if="workspaceStore.activeDocument && workspaceStore.activeView === 'table'"
           type="button"
           class="title-icon-btn"
           :class="{ 'is-active': workspaceStore.sidebarVisible }"
-          title="Alternar barra lateral"
-          aria-label="Alternar barra lateral"
+          title="Alternar barra lateral do projeto"
+          aria-label="Alternar barra lateral do projeto"
           @click="workspaceStore.toggleSidebar()"
         >
           <PanelLeft :size="15" :stroke-width="1.75" />
@@ -190,7 +253,7 @@ function getActivePaletteLabel(): string {
       </div>
     </header>
 
-    <!-- Área central do workbench: Activity Bar + Sidebar + Editor & Chat Inferior -->
+    <!-- Área central do workbench: Activity Bar + Sidebar (escopo do projeto ativo) + Área Principal & Chat -->
     <div class="workbench-body">
       <nav class="activity-bar" aria-label="Navegação principal do workbench">
         <div class="activity-group">
@@ -198,7 +261,7 @@ function getActivePaletteLabel(): string {
             type="button"
             class="activity-btn"
             :class="{ 'is-active': workspaceStore.activeView === 'welcome' }"
-            title="Tela Inicial (Welcome)"
+            title="Tela Inicial (Projetos e Recentes)"
             aria-label="Tela Inicial"
             @click="workspaceStore.showWelcomeView()"
           >
@@ -208,26 +271,21 @@ function getActivePaletteLabel(): string {
           <button
             type="button"
             class="activity-btn"
-            :class="{ 'is-active': workspaceStore.sidebarVisible }"
-            title="Explorador de Cache e Tabelas"
-            aria-label="Explorador de Cache"
-            @click="workspaceStore.toggleSidebar()"
-          >
-            <FolderArchive :size="19" :stroke-width="1.75" />
-          </button>
-
-          <button
-            type="button"
-            class="activity-btn"
-            :class="{ 'is-active': workspaceStore.activeView === 'table' }"
+            :class="{
+              'is-active':
+                workspaceStore.activeView === 'table' &&
+                workspaceStore.sidebarVisible &&
+                Boolean(workspaceStore.activeDocument),
+            }"
             :disabled="!workspaceStore.activeDocument"
-            title="Grade de Tabelas Extraídas"
-            aria-label="Grade de Tabelas"
+            title="Estrutura de Tabelas do Projeto Ativo"
+            aria-label="Estrutura do Projeto"
             @click="
-              workspaceStore.activeTable && workspaceStore.selectTable(workspaceStore.activeTable.id)
+              workspaceStore.activeView = 'table';
+              workspaceStore.toggleSidebar();
             "
           >
-            <Table2 :size="19" :stroke-width="1.75" />
+            <Layers :size="19" :stroke-width="1.75" />
           </button>
 
           <button
@@ -255,41 +313,17 @@ function getActivePaletteLabel(): string {
         </div>
       </nav>
 
-      <!-- Barra lateral Explorer -->
-      <ExplorerSidebar v-if="workspaceStore.sidebarVisible" />
+      <!-- Barra lateral estritamente vinculada ao projeto ativo (oculta na tela inicial de projetos) -->
+      <ExplorerSidebar
+        v-if="
+          workspaceStore.sidebarVisible &&
+          workspaceStore.activeView === 'table' &&
+          workspaceStore.activeDocument
+        "
+      />
 
-      <!-- Coluna principal: Abas de Editor + Conteúdo + Painel Inferior de Chat -->
+      <!-- Coluna principal: Conteúdo (Welcome OU Tabelas do Projeto) + Painel Inferior de Chat -->
       <main class="editor-column">
-        <div class="editor-tabs" role="tablist" aria-label="Abas abertas no editor">
-          <button
-            type="button"
-            role="tab"
-            class="editor-tab"
-            :aria-selected="workspaceStore.activeView === 'welcome'"
-            :class="{ 'is-active': workspaceStore.activeView === 'welcome' }"
-            @click="workspaceStore.showWelcomeView()"
-          >
-            <Home :size="13" :stroke-width="1.75" />
-            <span>Início</span>
-          </button>
-
-          <button
-            v-if="workspaceStore.activeDocument"
-            type="button"
-            role="tab"
-            class="editor-tab"
-            :aria-selected="workspaceStore.activeView === 'table'"
-            :class="{ 'is-active': workspaceStore.activeView === 'table' }"
-            @click="
-              workspaceStore.activeTable && workspaceStore.selectTable(workspaceStore.activeTable.id)
-            "
-          >
-            <Table2 :size="13" :stroke-width="1.75" />
-            <span>{{ workspaceStore.activeDocument.summary.fileName }}</span>
-          </button>
-        </div>
-
-        <!-- Faixa discreta de status operacional -->
         <div v-if="workspaceStore.statusBanner" class="status-notice" role="status">
           <span>{{ workspaceStore.statusBanner }}</span>
           <button
@@ -302,8 +336,10 @@ function getActivePaletteLabel(): string {
           </button>
         </div>
 
-        <!-- Área principal: Welcome ou Revisão Tabular -->
-        <WelcomeView v-if="workspaceStore.activeView === 'welcome'" />
+        <!-- Tela Welcome quando nenhum projeto está aberto ou usuário clicou em + / Início -->
+        <WelcomeView
+          v-if="workspaceStore.activeView === 'welcome' || !workspaceStore.activeDocument"
+        />
         <TableReviewView v-else />
 
         <!-- Painel inferior fixo do chat Antigravity (agy) -->
@@ -315,19 +351,26 @@ function getActivePaletteLabel(): string {
     <footer class="status-bar tabular-nums">
       <div class="status-left">
         <span class="status-item mono-data">Cache: ~/.extract</span>
-        <span v-if="workspaceStore.activeTable" class="status-item">
+        <span v-if="workspaceStore.openDocuments.length > 0" class="status-item">
+          {{ workspaceStore.openDocuments.length }} projeto(s) aberto(s)
+        </span>
+        <span v-if="workspaceStore.activeTable && workspaceStore.activeView === 'table'" class="status-item">
           {{ workspaceStore.activeTable.rows.length }} linhas ·
           {{ workspaceStore.activeTable.columns.length }} colunas
         </span>
         <span
-          v-if="workspaceStore.activeTable && workspaceStore.activeTable.issues.length > 0"
+          v-if="
+            workspaceStore.activeTable &&
+            workspaceStore.activeView === 'table' &&
+            workspaceStore.activeTable.issues.length > 0
+          "
           class="status-item"
         >
           <AlertCircle :size="12" :stroke-width="2" />
           {{ workspaceStore.activeTable.issues.length }} inconsistência(s)
         </span>
         <span
-          v-else-if="workspaceStore.activeTable"
+          v-else-if="workspaceStore.activeTable && workspaceStore.activeView === 'table'"
           class="status-item"
         >
           <CheckCircle2 :size="12" :stroke-width="2" />
@@ -354,7 +397,7 @@ function getActivePaletteLabel(): string {
     <div v-if="globalDragCounter > 0" class="global-drop-overlay" aria-live="polite">
       <div class="global-drop-box">
         <Upload :size="28" :stroke-width="1.75" />
-        <strong>Solte o arquivo PDF para extrair tabelas</strong>
+        <strong>Solte o arquivo PDF para abrir um novo projeto</strong>
         <span>Uma cópia será salva em ~/.extract/cache para conferência e reprocessamento.</span>
       </div>
     </div>
@@ -377,33 +420,43 @@ function getActivePaletteLabel(): string {
 }
 
 .title-bar {
-  height: 38px;
-  padding: 0 12px;
+  height: 40px;
+  padding: 0 10px 0 8px;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   background-color: var(--bg-shell);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
-.title-left,
+.title-left {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
 .title-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  flex-shrink: 0;
 }
 
 .brand-home-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 6px;
+  gap: 7px;
+  padding: 0 8px;
+  margin: 4px 0;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
   color: var(--text-primary);
+  flex-shrink: 0;
 }
 
 .brand-home-btn:hover {
@@ -416,9 +469,116 @@ function getActivePaletteLabel(): string {
   letter-spacing: -0.01em;
 }
 
-.active-doc-crumb {
-  font-size: 12px;
+/* Nível 1: Abas de projetos abertos na Title Bar */
+.project-tabs-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  padding-top: 5px;
+}
+
+.project-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background-color: transparent;
   color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.project-tab:hover {
+  background-color: var(--bg-sidebar);
+  color: var(--text-primary);
+}
+
+.project-tab.is-active {
+  background-color: var(--bg-sidebar);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  font-weight: 500;
+  box-shadow: inset 0 2px 0 var(--accent-primary);
+}
+
+.project-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.project-status-dot.dot-ok {
+  background-color: var(--status-success-text);
+}
+
+.project-status-dot.dot-error {
+  background-color: var(--status-error-text);
+}
+
+.project-tab-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.project-tab-name {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 110ms ease, background-color 110ms ease, color 110ms ease;
+}
+
+.project-tab:hover .project-close-btn,
+.project-tab.is-active .project-close-btn,
+.project-close-btn:focus-visible {
+  opacity: 1;
+}
+
+.project-close-btn:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.new-project-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 3px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.new-project-tab-btn:hover,
+.new-project-tab-btn.is-active {
+  background-color: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
 }
 
 .title-pill-btn {
@@ -512,38 +672,6 @@ function getActivePaletteLabel(): string {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.editor-tabs {
-  height: 35px;
-  display: flex;
-  align-items: stretch;
-  background-color: var(--bg-shell);
-  border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-}
-
-.editor-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 14px;
-  border: none;
-  border-right: 1px solid var(--border-subtle);
-  background-color: var(--bg-sidebar);
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.editor-tab:hover {
-  color: var(--text-primary);
-}
-
-.editor-tab.is-active {
-  background-color: var(--bg-editor);
-  color: var(--text-primary);
-  font-weight: 500;
-  box-shadow: inset 0 1px 0 var(--accent-primary);
 }
 
 .status-notice {
