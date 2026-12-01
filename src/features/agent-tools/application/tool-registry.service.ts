@@ -14,7 +14,7 @@ export class ToolRegistryService implements IToolRegistryPort {
   /**
    * Registra uma nova ferramenta executável impedindo duplicidade acidental de identificadores.
    */
-  public register<TArgs extends Record<string, unknown>, TData>(
+  public register<TArgs extends Record<string, unknown>, TData = unknown>(
     tool: IToolDefinition<TArgs, TData>,
   ): void {
     // Rejeita identificadores vazios ou já cadastrados para manter o catálogo determinístico
