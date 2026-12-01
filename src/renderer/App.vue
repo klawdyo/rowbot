@@ -80,13 +80,17 @@ async function handleWindowDrop(event: DragEvent): Promise<void> {
   event.preventDefault();
   globalDragCounter.value = 0;
 
-  // Extrai o primeiro arquivo solto e dispara a ingestão no cache ~/.extract/
+  // Extrai o primeiro arquivo solto, resolve caminho nativo no Electron e dispara a ingestão no cache ~/.extract/
   const droppedFile = event.dataTransfer?.files?.[0];
   if (!droppedFile) {
     return;
   }
 
-  await workspaceStore.ingestPdfFile(droppedFile.name, droppedFile.name);
+  const resolvedPath = window.extractApi
+    ? window.extractApi.getPathForFile(droppedFile)
+    : droppedFile.name;
+
+  await workspaceStore.ingestPdfFile(droppedFile.name, resolvedPath);
 }
 
 /**

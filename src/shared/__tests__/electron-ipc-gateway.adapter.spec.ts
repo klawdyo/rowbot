@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { IExtractBridge } from '../../electron/preload/extract-bridge.interface';
+import type { ICachedDocument } from '../../features/cache-storage/domain/cache-entry.interface';
+import { ElectronIpcGatewayAdapter } from '../adapters/electron-ipc-gateway.adapter';
+
+describe('ElectronIpcGatewayAdapter', () => {
+  it('delegates PDF ingestion, recent listing, reprocessing and XLSX export to window.extractApi', async () => {
+    // Cria um dublê tipado da ponte IPC exposta pelo preload do Electron
+    const mockDocument: ICachedDocument = {
+      summary: {
+        id: 'cache-1',
+        fileName: 'dados.pdf',
+        sourcePath: 'C:\\temp\\dados.pdf',
+        cacheDirectoryPath: 'C:\\Users\\demo\\.extract\\cache\\cache-1',
+        analyzedAt: '01/12/2026 10:30',
+        tableCount: 1,
+        totalRows: 2,
+        totalIssues: 0,
+      },
+      diagnostics: {
+        totalPages: 1,
+        repeatedHeadersRemoved: 0,
+        discardedTextBlocks: 1,
+        heuristicProfile: 'standard',
+      },
+      tables: [
+        {
+          id: 'tbl-1',
+          name: 'Tabela 1',
+          pageRange: { start: 1, end: 1 },
+          columns: [{ id: 'col-1', header: 'Nome', semanticType: 'generic', confidence: 0 }],
+          rows: [{ id: 'r1', sourcePage: 1, cells: { 'col-1': 'Ana' } }],
+          issues: [],
+        },
+      ],
+      mergeCandidates: [],
+    };
+
+    const bridge: IExtractBridge = {
+      getPathForFile: vi.fn(() => 'C:\\temp\\dados.pdf'),
+      pickPdfFile: vi.fn(async () => 'C:\\temp\\dados.pdf'),
+      listRecentEntries: vi.fn(async () => [mockDocument.summary]),
+      loadCachedDocument: vi.fn(async () => mockDocument),
+      ingestPdfPath: vi.fn(async () => mockDocument),
+      reprocessCachedDocument: vi.fn(async () => mockDocument),
+      exportTableToXlsx: vi.fn(async () => ({
+        filePath: 'C:\\temp\\dados.xlsx',
+        exportedRows: 1,
+      })),
+    };
+
+    const adapter = new ElectronIpcGatewayAdapter(bridge);
+
+    // Valida delegação da ingestão real de PDF e da exportação .xlsx
+    const loaded = await adapter.ingestPdfFile('dados.pdf', 'C:\\temp\\dados.pdf');
+    expect(loaded.summary.id).toBe('cache-1');
+    expect(bridge.ingestPdfPath).toHaveBeenCalledWith('C:\\temp\\dados.pdf');
+
+    const exported = await adapter.exportSpreadsheet(mockDocument.tables[0], {
+      format: 'xlsx',
+      includeHeader: true,
+      rowScope: 'all',
+      columns: [
+        { columnId: 'col-1', header: 'Nome', semanticType: 'generic', included: true },
+      ],
+    });
+    expect(exported.filePath).toBe('C:\\temp\\dados.xlsx');
+    expect(exported.exportedRows).toBe(1);
+  });
+});

@@ -23,10 +23,20 @@ const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDropActive = ref<boolean>(false);
 
 /**
- * Aciona o seletor nativo de arquivos PDF oculto para abertura manual.
+ * Aciona o diálogo nativo do Electron (ou seletor HTML em modo navegador) para abrir um arquivo PDF real.
  */
-function triggerPdfFileDialog(): void {
-  // Dispara o clique programático no input de arquivo PDF
+async function triggerPdfFileDialog(): Promise<void> {
+  // Em ambiente Electron, usa o diálogo nativo para obter o caminho real no disco
+  if (window.extractApi) {
+    const selectedPath = await window.extractApi.pickPdfFile();
+    if (selectedPath) {
+      const fileName = selectedPath.split(/[\\/]/).pop() ?? selectedPath;
+      await workspaceStore.ingestPdfFile(fileName, selectedPath);
+    }
+    return;
+  }
+
+  // Em modo navegador (prévia), dispara o clique programático no input de arquivo PDF
   fileInputRef.value?.click();
 }
 
@@ -41,8 +51,13 @@ async function handleFileInputChange(event: Event): Promise<void> {
     return;
   }
 
+  // Resolve o caminho nativo quando disponível via preload do Electron
+  const resolvedPath = window.extractApi
+    ? window.extractApi.getPathForFile(selectedFile)
+    : selectedFile.name;
+
   // Envia o arquivo escolhido para ingestão na store do workspace e limpa o input
-  await workspaceStore.ingestPdfFile(selectedFile.name, selectedFile.name);
+  await workspaceStore.ingestPdfFile(selectedFile.name, resolvedPath);
   target.value = '';
 }
 
@@ -71,13 +86,17 @@ async function handleDrop(event: DragEvent): Promise<void> {
   event.preventDefault();
   isDropActive.value = false;
 
-  // Extrai o primeiro arquivo arrastado e encaminha para a store
+  // Extrai o primeiro arquivo arrastado, resolve o caminho nativo no Electron e encaminha para a store
   const droppedFile = event.dataTransfer?.files?.[0];
   if (!droppedFile) {
     return;
   }
 
-  await workspaceStore.ingestPdfFile(droppedFile.name, droppedFile.name);
+  const resolvedPath = window.extractApi
+    ? window.extractApi.getPathForFile(droppedFile)
+    : droppedFile.name;
+
+  await workspaceStore.ingestPdfFile(droppedFile.name, resolvedPath);
 }
 
 /**

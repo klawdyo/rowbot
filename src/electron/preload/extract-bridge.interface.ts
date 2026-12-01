@@ -1,0 +1,32 @@
+import type {
+  ICacheEntrySummary,
+  ICachedDocument,
+} from '../../features/cache-storage/domain/cache-entry.interface';
+import type { IExtractedTable } from '../../features/pdf-extraction/domain/extracted-table.interface';
+import type { HeuristicProfile } from '../../features/pdf-extraction/domain/pdf-token.interface';
+import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
+
+/**
+ * Define o contrato tipado exposto ao renderer em window.extractApi via Electron contextBridge.
+ */
+export interface IExtractBridge {
+  getPathForFile(file: File): string;
+  pickPdfFile(): Promise<string | null>;
+  listRecentEntries(): Promise<ICacheEntrySummary[]>;
+  loadCachedDocument(entryId: string): Promise<ICachedDocument>;
+  ingestPdfPath(filePath: string): Promise<ICachedDocument>;
+  reprocessCachedDocument(
+    entryId: string,
+    profile: HeuristicProfile,
+  ): Promise<ICachedDocument>;
+  exportTableToXlsx(
+    table: IExtractedTable,
+    options: IExportOptions,
+  ): Promise<{ filePath: string; exportedRows: number } | null>;
+}
+
+declare global {
+  interface Window {
+    extractApi?: IExtractBridge;
+  }
+}
