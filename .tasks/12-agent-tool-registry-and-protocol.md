@@ -28,7 +28,7 @@ Criar a feature `agent-tools` em arquitetura hexagonal com **fonte única da ver
 - 24 ferramentas registradas (10 tabela, 6 projeto/cache, 6 máquina, 2 web); catálogo exposto via IPC `extract:list-tools-catalog`.
 
 **Pendências e pontos de atenção**:
-- **Critério 3**: `buildModelSystemPromptCatalog()` e `ExecuteAgentToolUseCase` **não são usados em código de produção** (só testes) — o modelo ainda não recebe nem chama as ferramentas.
-- Definir o protocolo (tool-calling/MCP com `agy`, JSON estruturado ou servidor MCP local) e o loop de execução no Main.
+- **Decisão definida pelo usuário (Q02)**: o protocolo entre `agy` e as ferramentas será **JSON estruturado** (injetar `buildModelSystemPromptCatalog()` no prompt e interpretar chamadas JSON estruturadas em loop no Main/Renderer).
+- **Critério 3**: `buildModelSystemPromptCatalog()` e `ExecuteAgentToolUseCase` **não são usados em código de produção** (só testes) — conectar o loop JSON estruturado ao chat.
 - **Critério 4**: streaming das etapas de ferramenta na cadeia de pensamento do chat.
 - Telemetria de execução prevista no critério 2 não existe.

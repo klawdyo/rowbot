@@ -2,7 +2,7 @@
 
 Este manifesto indexa todas as tarefas derivadas de [`.specs/`](../.specs/00-index.md), com resumo, estado **real** e dependências. O histórico completo, as decisões e o ponto de retomada estão na [memória do projeto](../.memory/00-index.md).
 
-> **Estado atual (`v0.20.1`, 2026-12-01)**: o pipeline **PDF → extração multi-página → validação (`validation-br`) → cache `~/.extract/` → `.xlsx`** funciona (Electron e CLI), assim como a hierarquia Projetos (Title Bar) → Arquivos/Tabelas (Sidebar) → Abas de tabela, o chat estilo Antigravity, o seletor de tema em 1 clique e o Índice de Ajuda com 24 ferramentas. **Falta conectar o modelo (`agy`) às ferramentas** (T12/T13), unificar projetos na UI (T11) e executar o E2E no Electron real (T10). Verificação automatizada: `vue-tsc` limpo, 29 testes (16 arquivos) e `build:all` verdes.
+> **Estado atual (`v0.20.2`, 2026-12-01)**: o pipeline **PDF → extração multi-página → validação (`validation-br`) → cache `~/.extract/` → `.xlsx`** funciona no Electron e na CLI (corrigido em `0.20.2` o erro de clone de Proxy ao abrir a caixa de salvar `.xlsx`). As decisões de protocolo (`JSON estruturado` em `T12`) e shell (`confirmação reforçada na raiz do comando` em `T13`) foram definidas, e foi criada a **`T19`** para centralização de UI, drawer unificado com animação, animações do chat/processamento, toasts flutuantes e remoção do escopo global de exportação. Verificação automatizada: `vue-tsc` limpo, 29 testes (16 arquivos) e `build:all` verdes.
 
 Legenda: **Concluída** = critérios atendidos · **Parcial** = núcleo entregue, pendências listadas no arquivo da tarefa · **Em andamento**.
 
@@ -29,7 +29,8 @@ Legenda: **Concluída** = critérios atendidos · **Parcial** = núcleo entregue
 | `T16` | [`16-web-search-and-fetch-tools.md`](./16-web-search-and-fetch-tools.md) | `web.search` e `web.fetch` sob permissão | **Parcial** (SSRF, PII, testes de erro) | `T12`, `T13` | `09` |
 | `T17` | [`17-in-app-tools-help-index-and-permissions-ui.md`](./17-in-app-tools-help-index-and-permissions-ui.md) | Botão `?`/`F1`, índice de ferramentas e permissões | **Concluída** (reverificar visual, atualizar `DESIGN.md`) | `T12`–`T16` | `08`, `09` |
 | `T18` | [`18-ui-polish-theme-tiles-hover-and-export-scope.md`](./18-ui-polish-theme-tiles-hover-and-export-scope.md) | Tema 1 clique, hover no escuro, drawers, escopo de exportação | **Concluída** (aguarda confirmação do hover nativo no Windows) | `T03`, `T04`, `T08` | `06`, `08` |
-| `T10` | [`10-integration-wiring-and-e2e-verification.md`](./10-integration-wiring-and-e2e-verification.md) | E2E completo em Electron real, `/impeccable` final, empacotamento | **Em andamento** | `T09`, `T11`–`T18` | `00`–`09` |
+| `T19` | [`19-ui-centralization-unified-drawer-animations-and-toasts.md`](./19-ui-centralization-unified-drawer-animations-and-toasts.md) | Drawer unificado animado, centralização UI, animações chat/processo, toasts e export só da aba | **Pendente** | `T03`, `T17`, `T18` | `06`, `08` |
+| `T10` | [`10-integration-wiring-and-e2e-verification.md`](./10-integration-wiring-and-e2e-verification.md) | E2E completo em Electron real, `/impeccable` final, empacotamento | **Em andamento** | `T09`, `T11`–`T19` | `00`–`09` |
 
 ---
 
@@ -51,7 +52,8 @@ flowchart TD
   T15 --> T17
   T16 --> T17
   T17 --> T10["T10: E2E + Empacotamento (Em andamento)"]
-  T18 --> T10
+  T18 --> T19["T19: Drawer Unificado, Animações, Toasts e Centralização (Pendente)"]
+  T19 --> T10
 ```
 
 ## Próximo passo recomendado

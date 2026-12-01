@@ -34,8 +34,9 @@ Todos os commits abaixo foram feitos em 2026-12-01 (histórico completo: `git lo
 | 0.19.0 | `98f2df7` | feat | `web.search` e `web.fetch` sob permissão |
 | 0.20.0 | `0585368` | feat | Botão de Ajuda (`?`/`F1`), índice de ferramentas e gestão de permissões |
 | 0.20.1 | `0cf8f57` | fix | Ajustes da revisão `/impeccable` (accent-color, token de sombra, foco, mono, copy, escopo do export) |
-| 0.20.1 | (commit `docs(memory)` mais recente) | docs | Consolidação do status das tarefas e criação da memória `.memory/` |
+| 0.20.1 | `6b20a05` | docs | Consolidação do status das tarefas e criação da memória `.memory/` |
+| 0.20.2 | `2c8b3e2` | fix | Clona proxies reativos do Vue antes do `ipcRenderer.invoke` na exportação `.xlsx` |
 
 ## Progressão dos testes
 
-`0.13.0`: 19 → `0.14.0`: 21 → `0.15.0`: 23 → `0.16.0`: 25 → `0.17.0`: 26 → `0.18.0`: 27 → `0.19.0`: 28 → `0.20.0`/`0.20.1`: **29** (16 arquivos).
+`0.13.0`: 19 → `0.14.0`: 21 → `0.15.0`: 23 → `0.16.0`: 25 → `0.17.0`: 26 → `0.18.0`: 27 → `0.19.0`: 28 → `0.20.0`/`0.20.2`: **29** (16 arquivos).

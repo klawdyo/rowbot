@@ -1,4 +1,4 @@
-# Status Atual — Extract (`v0.20.1`, 2026-12-01)
+# Status Atual — Extract (`v0.20.2`, 2026-12-01)
 
 ## Resumo em uma frase
 
@@ -33,22 +33,22 @@ O fluxo **arrastar PDF → tabelas extraídas e auditadas → `.xlsx`** funciona
 | T16 Web | Parcial | Sem proteção SSRF/PII; faltam testes de erro |
 | T17 Ajuda | Concluída | Reverificar visual; atualizar `DESIGN.md` |
 | T18 Polimento UI | Concluída | Usuário deve confirmar hover nativo no Windows |
+| T19 Centralização/Animações/Toasts | Pendente | Drawer unificado animado, centralização UI, animações chat/processo, toasts e export só da aba |
 | T10 E2E | Em andamento | Falta E2E Electron real e empacotamento |
 
 Detalhes e checklists em cada `.tasks/NN-*.md` (seção **Status Consolidado**).
 
 ## Onde paramos
 
-Última sequência de trabalho (autônoma, enquanto o usuário estava ausente): T18 → T09 → T11 → T12 → T13 → T14 → T15 → T16 → T17 → T10. Na T10 foi feita a inspeção visual das telas novas e uma **revisão independente `/impeccable` (veredito `fix`, 7 itens)**; os 7 ajustes foram aplicados e commitados em `v0.20.1` (`0cf8f57`). Em seguida o usuário pediu para consolidar o status e registrar a memória do projeto (este diretório). **Não foi rodada nova revisão visual após o `v0.20.1`.**
+Em `v0.20.2` (`2c8b3e2`), foi corrigido o erro que impedia o diálogo nativo de exportação `.xlsx` de abrir no Electron (proxies reativos do Vue enviados ao `ipcRenderer.invoke` em `exportSpreadsheet`). O usuário definiu o protocolo `agy` (`JSON estruturado`), a política de shell (`confirmação reforçada na raiz do comando`) e os requisitos de acabamento de interface consolidados na **`T19`** (drawer unificado com animação, centralização de componentes, animações do chat/processamento, toasts temporários no canto inferior direito e remoção do escopo global no Exportar da tabela).
 
 ## Próximos passos recomendados (ordem)
 
-1. **Segurança do shell (T13/T15)** antes de qualquer ligação com o modelo: tratar substituição de comando (`$(...)`, crases, `%VAR%`, `$env:`), `&`/`|` dentro de aspas e interpretadores genéricos (`powershell`, `cmd`, `node`, `python`) que equivalem a execução arbitrária; considerar allowlist inicial (`ls`, `dir`, `type`, `find`…) e confirmação reforçada para interpretadores. Cobrir com testes.
-2. **Protocolo `agy` ↔ ferramentas (T12)**: decidir o mecanismo (ver `04-open-questions.md`), injetar `buildModelSystemPromptCatalog()`, criar o loop no Main que chama `ExecuteAgentToolUseCase`, disparar `pushToolPermissionPrompt` ao receber `permission-required`, retomar após a decisão e mostrar as etapas na cadeia de pensamento.
-3. **Tabela ativa nas ferramentas (T14)**: o estado vive no Pinia do renderer; executar `table.*` no renderer (ponte Main→Renderer) ou sincronizar o estado para o Main.
-4. **Unificar projetos (T11)**: Welcome e Title Bar devem listar `projects/` (`listProjects`), migrar/abandonar o cache legado e salvar edições com `saveFileWorkingState`; criar `project.open`.
-5. **T10**: rodar o Electron real (`npm run app`), executar o E2E completo, nova revisão `/impeccable` (`ship`), atualizar `DESIGN.md`, decidir empacotamento (instalador, ícone `.ico`).
-6. Completar testes pendentes (T05, T06, T07, T09, T14, T15, T16) e modularizar IPC (T04).
+1. **Segurança do shell (T13/T15)** antes de ligar o modelo: decompor substituição de comando (`$(...)`, crases, `%VAR%`, `$env:`) e aplicar confirmação reforçada na raiz do comando para interpretadores/comandos sensíveis (sem reperguntar quando mudar apenas parâmetros).
+2. **Protocolo `agy` ↔ ferramentas (T12)**: implementar o loop de **JSON estruturado** no chat injetando `buildModelSystemPromptCatalog()`, executando via `ExecuteAgentToolUseCase` e disparando `pushToolPermissionPrompt` quando necessário.
+3. **Centralização UI, Drawer Unificado, Animações e Toasts (T19)**: `BaseDrawer.vue` animado, toasts no canto inferior direito sem deslocar layout, remoção do seletor de escopo global no `ExportDrawer`, animações no chat/formatações e auditoria de primitivos UI.
+4. **Tabela ativa nas ferramentas (T14)** e **Unificação de projetos na UI (T11)**.
+5. **T10**: rodar Electron real (`npm run app`), E2E completo, revisão `/impeccable` (`ship`), atualizar `DESIGN.md` e decidir empacotamento.
 
 ## Riscos e pontos de atenção
 

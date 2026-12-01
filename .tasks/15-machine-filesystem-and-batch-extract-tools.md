@@ -37,5 +37,5 @@ Implementar via TDD as ferramentas que permitem ao modelo navegar diretórios na
 **Pendências e pontos de atenção**:
 - Critério 2: teste cobre shell + lote, mas não `fs.list_directory`, busca recursiva nem filtro por nome.
 - Progresso em tempo real da extração em lote no chat; proteção contra loops de symlink.
-- `SafeShellCommandAdapter` usa `exec` com shell completo — ver risco de injeção em T13; sem allowlist/denylist.
+- `SafeShellCommandAdapter` usa `exec` com shell completo — aplicar confirmação reforçada na raiz do comando (conforme decisão Q03 em T13) e decomposição de substituição de comandos (`$(...)`/crases).
 - Projetos criados em lote não aparecem na UI (T11).

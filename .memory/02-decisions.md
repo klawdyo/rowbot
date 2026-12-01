@@ -25,7 +25,8 @@ Registro das decisões tomadas (produto, arquitetura, segurança e UX). Todas oc
 | U03 | Title Bar integrada: sem menu File/Edit/View, cor acompanha o tema, logo e abas dentro dela, ícone do Extract no lugar do ícone do Electron | Feedback visual do usuário | Usuário |
 | U04 | **Um único** botão de paleta; no painel, clicar diretamente na prévia **escura/clara** de cada cor aplica tema + paleta (sem "Aplicar" nem botões Claro/Escuro) | Evitar redundância | Usuário |
 | U05 | Hover visível no escuro, inclusive nos botões nativos do Windows (`nativeTheme.themeSource` sincronizado) | Hover sem destaque | Usuário |
-| U06 | **Exportar fica na barra da tabela**, não na Activity Bar; exporta a tabela ativa ou todas as tabelas do arquivo em abas | A exportação pertence ao arquivo/tabela, não ao projeto | Resposta à dúvida do usuário |
+| U06 | **Exportar fica na barra da tabela** (sem botão global e sem seletor de escopo global dentro do drawer da aba) | A exportação pertence exclusivamente à tabela da aba clicada | Usuário |
+| U12 | **Drawer Unificado (`BaseDrawer.vue`) com animação** + **Toasts temporários** no canto inferior direito + animações no chat e no feedback de processamento | Evitar deslocamento de layout pelos avisos e centralizar UI com feedback visual claro | Usuário |
 | U07 | Gavetas começam em `top: 40px` para não colidir com os controles nativos | Sobreposição observada | Implementação |
 | U08 | Chat estilo Antigravity: usuário à direita, sistema como pílula central, ações do modelo como **cadeia de pensamento** (etapas Local × Nuvem) | Chat estava indistinto | Usuário |
 | U09 | Botão de Ajuda `?` (e `F1`) abre índice pesquisável gerado do registro de ferramentas, com exemplos clicáveis e gestão de permissões | Pedido do usuário | Usuário |
@@ -49,7 +50,8 @@ Registro das decisões tomadas (produto, arquitetura, segurança e UX). Todas oc
 | A01 | Integração via CLI `agy` com `--dangerously-skip-permissions` | Requisito | Usuário |
 | A02 | **Nenhum agente pré-selecionado**; lista sob demanda (`agy agents`, com fallback `agy models`) | Requisito | Usuário |
 | A03 | O app **fornece ferramentas** ao modelo (tabelas, cache, projetos, arquivos, shell, web) e as documenta no Índice de Ajuda | Pedido do usuário | Usuário |
-| A04 | **Permissão crua**: a chave é a ferramenta ou o **comando base** (`shell:ls`), ignorando flags/argumentos; escopos `once`, `project`, `machine` + `deny`; encadeamentos exigem todas as chaves | Evitar o "pergunta até para `ls`, `ls -l`, `ls x`" | Usuário |
+| A04 | **Permissão crua com confirmação reforçada na raiz do comando**: a chave é a ferramenta ou o **comando base** (`shell:ls`), sem reperguntar ao trocar parâmetros; comandos/interpretadores sensíveis usam confirmação reforçada | Evitar perguntas repetidas por parâmetro mantendo proteção em comandos críticos | Usuário |
+| A08 | **Protocolo `agy` ↔ ferramentas por JSON estruturado** | Integração direta com a CLI `agy` sem servidor MCP externo | Usuário |
 | A05 | `machine` em `~/.extract/permissions.json`; `project` em `project.json` do projeto | Persistência por escopo | Implementação |
 | A06 | Registro de ferramentas é a **fonte única** (catálogo para o modelo e para o Índice de Ajuda, sem lista duplicada) | Consistência | Implementação |
 | A07 | `web.search` (DuckDuckGo HTML) e `web.fetch` (apenas http/https, texto sanitizado) protegidos por permissão crua | Pesquisa na internet pedida | Usuário |

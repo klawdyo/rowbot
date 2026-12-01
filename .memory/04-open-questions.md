@@ -5,8 +5,8 @@ Dúvidas guardadas durante a execução autônoma (o usuário estava fora da má
 | # | Dúvida | Decisão provisória | Impacto |
 | --- | --- | --- | --- |
 | Q01 | Qual paleta é a padrão na inicialização? | `cobalt` escuro; troca em 1 clique no painel de Tema | T02 |
-| Q02 | Como o `agy` chamará as ferramentas do Extract? Opções: (a) servidor **MCP local** exposto ao `agy`; (b) o modelo responde JSON estruturado de "chamadas de ferramenta" que o app executa em loop; (c) injetar catálogo no prompt e interpretar comandos. Precisa confirmar o que o `agy` instalado suporta. | Nada implementado; catálogo e motor prontos | T12 (bloqueante) |
-| Q03 | Política para comandos de shell: permitir interpretadores genéricos (`powershell`, `cmd`, `node`, `python`) por chave crua? Usar allowlist inicial e/ou confirmação reforçada? | Sem restrição (**risco**; ver T13) | T13/T15 |
+| Q02 | ~~Como o `agy` chamará as ferramentas do Extract?~~ **Resolvida**: **JSON estruturado** | Decisão registrada em `T12` e `02-decisions.md` | T12 |
+| Q03 | ~~Política para comandos de shell: allowlist inicial ou confirmação reforçada?~~ **Resolvida**: **confirmação reforçada apenas na raiz do comando** (não reperguntar ao trocar parâmetros) | Decisão registrada em `T13`/`T15` e `02-decisions.md` | T13/T15 |
 | Q04 | Dados de linhas devolvidos pelas ferramentas ao modelo (ex.: `table.search_cells`) devem exigir o mesmo consentimento de nuvem? | Ferramentas locais retornam dados só ao app; envio ao modelo ainda não definido | T12/T14 |
 | Q05 | Migrar o cache legado (`~/.extract/cache/`) para `projects/` e abandonar o legado? | Coexistem; primeiro PDF no cache legado, PDFs adicionados em `projects/` | T11 |
 | Q06 | Onde executar as ferramentas de tabela: no renderer (estado do Pinia) ou sincronizando o estado para o Main? | Stubs no Main (não funcionais) | T14 |
