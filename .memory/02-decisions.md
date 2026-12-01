@@ -44,6 +44,7 @@ Registro das decisões tomadas (produto, arquitetura, segurança e UX). Todas oc
 | D03 | Corrigir valores corrompidos (precisa do modelo) exige **cartão de consentimento de nuvem** explícito | Dados pessoais | Usuário + implementação |
 | D04 | Correções inline devem refletir no arquivo extraído (`working-state.json`) | Ponto de atenção do usuário | Usuário |
 | D05 | Roteiro futuro: `@klawdyo/social` (biblioteca do usuário) como extensão de formatadores | Mencionado nas specs | Usuário |
+| D06 | **Classificação semântica sempre por análise da coluna inteira** (não por célula isolada): se a maioria passa no DV de CPF, tende a CPF; se quase todos os valores são telefone, prevalece Telefone mesmo que algum número coincida com DV de CPF | Desempate realista entre CPF e Telefone de 11 dígitos | Usuário |
 
 ## Agente, ferramentas e permissões
 

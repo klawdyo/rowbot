@@ -29,6 +29,7 @@ Consolidar a feature `data-validation` usando `isCPF`, `isEmail` e `isPhone` do 
 - **Decisão**: formatação é só projeção de exibição/exportação; `row.cells` permanece imutável salvo edição explícita (corrige bug de 69 CPFs inválidos após redigir).
 
 **Pendências e pontos de atenção**:
-- Suíte TDD de bordas: colunas sem cabeçalho, desempate CPF×Telefone de 11 dígitos, CPF com zero à esquerda, `+55`, tabela 100% vazia.
+- **Regra definida pelo usuário (D06)**: a classificação deve analisar **a coluna inteira** (nunca uma célula isolada). Se os valores passam no cálculo do dígito verificador (DV) de CPF, tende a CPF; se quase toda a coluna for telefone válido, prevalece Telefone mesmo que algum registro coincida com DV de CPF.
+- Suíte TDD de bordas: colunas sem cabeçalho, desempate CPF×Telefone de 11 dígitos respeitando análise por coluna, CPF com zero à esquerda, `+55`, tabela 100% vazia.
 - `ValidateTableColumnsUseCase` desacoplado ainda não existe (lógica está em `validation-br.service.ts` e na store).
 - Integração `@klawdyo/social` (extensão futura) não iniciada.
