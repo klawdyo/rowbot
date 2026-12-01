@@ -35,6 +35,7 @@ O fluxo **arrastar PDF → tabelas extraídas e auditadas → `.xlsx`** funciona
 | T18 Polimento UI | Concluída | Usuário deve confirmar hover nativo no Windows |
 | T19 Centralização/Animações/Toasts | Pendente | Drawer unificado animado, centralização UI, animações chat/processo, toasts e export só da aba |
 | T20 Importar Excel/CSV | Pendente | Porta única `ITabularFileReaderPort` com adaptadores PDF, Excel (aba→tabela, só dados) e CSV |
+| T21 Preferências Export | Pendente | Persistir colunas, ordem, cabeçalho e filtro da exportação por tabela em `working-state.json` |
 | T10 E2E | Em andamento | Falta E2E Electron real e empacotamento |
 
 Detalhes e checklists em cada `.tasks/NN-*.md` (seção **Status Consolidado**).

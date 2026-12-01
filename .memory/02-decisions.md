@@ -16,6 +16,7 @@ Registro das decisões tomadas (produto, arquitetura, segurança e UX). Todas oc
 | P08 | Um **projeto** pode conter vários PDFs (`~/.extract/projects/<id>/files/<file-id>/`) | "vários arquivos no mesmo projeto" | Usuário |
 | P09 | Extração em lote por pasta, em **um projeto** ou em **projetos separados** | Pedido do usuário para o modelo localizar pasta e extrair tudo | Usuário |
 | P10 | Importação de **Excel (`.xlsx`/`.xls`) e `.csv`** usando adaptadores específicos por tipo de arquivo, dividindo cada aba do Excel em uma tabela e removendo títulos/cabeçalhos para manter apenas os dados | Expandir o Extract além de PDF preservando a arquitetura hexagonal | Usuário |
+| P11 | **Persistência das preferências de exportação** por tabela (`includeHeader`, `rowScope`, colunas marcadas e ordem) no `working-state.json` | Evitar retrabalho ao fechar/reabrir o painel de exportação ou o projeto | Usuário |
 
 ## Interface e experiência
 

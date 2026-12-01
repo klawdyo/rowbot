@@ -31,7 +31,8 @@ Legenda: **Concluída** = critérios atendidos · **Parcial** = núcleo entregue
 | `T18` | [`18-ui-polish-theme-tiles-hover-and-export-scope.md`](./18-ui-polish-theme-tiles-hover-and-export-scope.md) | Tema 1 clique, hover no escuro, drawers, escopo de exportação | **Concluída** (aguarda confirmação do hover nativo no Windows) | `T03`, `T04`, `T08` | `06`, `08` |
 | `T19` | [`19-ui-centralization-unified-drawer-animations-and-toasts.md`](./19-ui-centralization-unified-drawer-animations-and-toasts.md) | Drawer unificado animado, centralização UI, animações chat/processo, toasts e export só da aba | **Pendente** | `T03`, `T17`, `T18` | `06`, `08` |
 | `T20` | [`20-excel-and-csv-tabular-import.md`](./20-excel-and-csv-tabular-import.md) | Importação de Excel (`.xlsx`/`.xls`) e `.csv` por adaptadores (1 aba = 1 tabela, só dados) | **Pendente** | `T05`, `T06`, `T08`, `T11` | `02`–`05` |
-| `T10` | [`10-integration-wiring-and-e2e-verification.md`](./10-integration-wiring-and-e2e-verification.md) | E2E completo em Electron real, `/impeccable` final, empacotamento | **Em andamento** | `T09`, `T11`–`T20` | `00`–`09` |
+| `T21` | [`21-persist-table-export-preferences.md`](./21-persist-table-export-preferences.md) | Salvar preferências de exportação (colunas, ordem, cabeçalho, filtro) por tabela em `working-state.json` | **Pendente** | `T07`, `T08`, `T19` | `05`, `06` |
+| `T10` | [`10-integration-wiring-and-e2e-verification.md`](./10-integration-wiring-and-e2e-verification.md) | E2E completo em Electron real, `/impeccable` final, empacotamento | **Em andamento** | `T09`, `T11`–`T21` | `00`–`09` |
 
 ---
 
@@ -57,6 +58,8 @@ flowchart TD
   T19 --> T10
   BASE --> T20["T20: Importação Excel e CSV por Adaptadores (Pendente)"]
   T20 --> T10
+  T19 --> T21["T21: Persistir Preferências de Exportação (Pendente)"]
+  T21 --> T10
 ```
 
 ## Próximo passo recomendado
