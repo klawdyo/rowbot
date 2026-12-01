@@ -1,6 +1,6 @@
 # T20 — Importação de Planilhas Excel (`.xlsx`/`.xls`) e `.csv` por Adaptadores de Tipo de Arquivo
 
-- **Status**: Pendente
+- **Status**: Concluída — `ITabularFileReaderPort`, `PdfTabularReaderAdapter`, `ExcelTabularReaderAdapter`, `CsvTabularReaderAdapter` e `IngestTabularFileUseCase` entregues e integrados ao Electron/UI
 - **Dependências**: `T05`, `T06`, `T08`, `T11`
 - **Especificações**: `.specs/02-architecture-and-features.md`, `.specs/03-pdf-extraction-heuristics.md`, `.specs/04-column-detection-and-validation.md`, `.specs/05-cache-and-storage.md`
 
@@ -22,12 +22,16 @@ Atualmente, a camada de saída (`IExtractedTable`, `validation-br`, cache `~/.ex
      - Ignora linhas iniciais de título/metadados antes do bloco tabular e separa cabeçalho de dados.
 
 ## Plano TDD e Critérios de Aceite
-- [ ] Definir `ITabularFileReaderPort` (`*.interface.ts`) e `IngestTabularFileUseCase` selecionando o adaptador pela extensão do arquivo (`.pdf`, `.xlsx`, `.xls`, `.csv`).
-- [ ] Escrever testes TDD para `ExcelTabularReaderAdapter` com planilhas reais geradas via `exceljs`:
+- [x] Definir `ITabularFileReaderPort` (`*.interface.ts`) e `IngestTabularFileUseCase` selecionando o adaptador pela extensão do arquivo (`.pdf`, `.xlsx`, `.xls`, `.csv`).
+- [x] Escrever testes TDD para `ExcelTabularReaderAdapter` com planilhas reais geradas via `exceljs`:
   - Múltiplas abas virando tabelas separadas.
   - Remoção automática de linhas de título decorativo, linhas em branco e cabeçalho (restando somente dados em `rows`).
   - Detecção de compatibilidade quando duas abas possuem as mesmas colunas na mesma ordem.
-- [ ] Escrever testes TDD para `CsvTabularReaderAdapter` (delimitadores `;` e `,`, BOM UTF-8, aspas, linhas de título pré-tabela, sem cabeçalho vs. com cabeçalho).
-- [ ] Atualizar `extract:pick-pdf` / `extract:ingest-pdf` (ou novo canal unificado `extract:ingest-file`) + drag-and-drop global em `App.vue` e `WelcomeView.vue` para aceitar `.pdf`, `.xlsx`, `.xls` e `.csv`.
-- [ ] Auditar automaticamente as tabelas importadas com `validation-br` e salvar cópia do arquivo original no cache/projeto em `~/.extract/`.
-- [ ] Incrementar versão semântica em commit `feat(tabular-import): ...`.
+- [x] Escrever testes TDD para `CsvTabularReaderAdapter` (delimitadores `;` e `,`, BOM UTF-8, aspas, linhas de título pré-tabela, sem cabeçalho vs. com cabeçalho).
+- [x] Atualizar `extract:pick-pdf` / `extract:ingest-pdf` (ou novo canal unificado `extract:ingest-file`) + drag-and-drop global em `App.vue` e `WelcomeView.vue` para aceitar `.pdf`, `.xlsx`, `.xls` e `.csv`.
+- [x] Auditar automaticamente as tabelas importadas com `validation-br` e salvar cópia do arquivo original no cache/projeto em `~/.extract/`.
+- [x] Incrementar versão semântica em commit `feat(tabular-import): ...`.
+
+## Status Consolidado (v0.25.0 — 2026-12-01)
+
+**Situação**: Concluída — porta única `ITabularFileReaderPort` com 3 adaptadores (`PdfTabularReaderAdapter`, `ExcelTabularReaderAdapter`, `CsvTabularReaderAdapter`), limpeza de títulos/ruídos mantendo apenas dados em `rows`, auditoria automática e suporte na UI/Electron.

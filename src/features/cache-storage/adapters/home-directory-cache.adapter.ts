@@ -97,18 +97,19 @@ export class HomeDirectoryCacheAdapter implements ICacheRepositoryPort {
     const fileBytes = await readFile(sourcePdfPath);
     const sha256 = createHash('sha256').update(fileBytes).digest('hex');
     const fileName = path.basename(sourcePdfPath);
+    const ext = path.extname(fileName).toLowerCase() || '.pdf';
     const slug = fileName
       .toLowerCase()
-      .replace(/\.pdf$/i, '')
+      .replace(/\.(pdf|xlsx|xls|csv|tsv)$/i, '')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 28);
-    const entryId = `${slug || 'pdf'}-${sha256.slice(0, 8)}`;
+    const entryId = `${slug || 'arquivo'}-${sha256.slice(0, 8)}`;
 
-    // Prepara o diretório dedicado da entrada e copia o PDF original de forma imutável
+    // Prepara o diretório dedicado da entrada e copia o arquivo original de forma imutável
     const entryDir = path.join(this.rootDir, 'cache', entryId);
     await mkdir(entryDir, { recursive: true });
-    await copyFile(sourcePdfPath, path.join(entryDir, 'original.pdf'));
+    await copyFile(sourcePdfPath, path.join(entryDir, `original${ext}`));
 
     // Calcula totalizadores da extração para o resumo e índice de recentes
     const totalRows = extraction.tables.reduce((sum, table) => sum + table.rows.length, 0);

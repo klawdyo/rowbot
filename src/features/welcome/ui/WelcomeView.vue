@@ -153,7 +153,7 @@ function handleOpenLogoGallery(): void {
               <li>
                 <button type="button" class="start-link" @click="triggerPdfFileDialog">
                   <FileUp :size="16" :stroke-width="1.75" />
-                  <span>Abrir arquivo PDF...</span>
+                  <span>Abrir arquivo PDF, Excel ou CSV...</span>
                 </button>
               </li>
               <li>
@@ -179,7 +179,7 @@ function handleOpenLogoGallery(): void {
             <input
               ref="fileInputRef"
               type="file"
-              accept=".pdf,application/pdf"
+              accept=".pdf,.xlsx,.xls,.csv,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               class="sr-only-input"
               @change="handleFileInputChange"
             />
@@ -295,15 +295,15 @@ function handleOpenLogoGallery(): void {
             <div class="drop-icon-wrap">
               <Upload :size="22" :stroke-width="1.75" />
             </div>
-            <h2 class="drop-heading">Arraste um PDF para começar</h2>
+            <h2 class="drop-heading">Arraste um PDF, Excel ou CSV para começar</h2>
             <p class="drop-copy">
-              Solte o documento aqui ou em qualquer ponto da janela. O Extract copia o PDF para
-              <code class="mono-data">~/.extract/</code>, aplica heurísticas multi-página e audita
+              Solte o documento aqui ou em qualquer ponto da janela. O Extract copia o arquivo para
+              <code class="mono-data">~/.extract/</code>, isola apenas os dados das tabelas e audita
               E-mail, CPF e Telefone.
             </p>
             <div class="drop-actions">
               <button type="button" class="primary-btn" @click="triggerPdfFileDialog">
-                Selecionar PDF
+                Selecionar arquivo
               </button>
               <button type="button" class="secondary-btn" @click="handleOpenDemoDocument">
                 Ver tabela de exemplo

@@ -133,7 +133,7 @@ async function handleHiddenPdfInputChange(event: Event): Promise<void> {
         <input
           ref="addPdfInputRef"
           type="file"
-          accept=".pdf,application/pdf"
+          accept=".pdf,.xlsx,.xls,.csv,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
           class="hidden-file-input"
           @change="handleHiddenPdfInputChange"
         />

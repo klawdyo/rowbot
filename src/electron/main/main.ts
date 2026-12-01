@@ -21,6 +21,10 @@ import type {
   ThemeMode,
 } from '../../features/theme-and-branding/domain/brand-theme.interface';
 import { FetchWebSearchAdapter } from '../../features/web-tools/adapters/fetch-web-search.adapter';
+import { CsvTabularReaderAdapter } from '../../features/tabular-import/adapters/csv-tabular-reader.adapter';
+import { ExcelTabularReaderAdapter } from '../../features/tabular-import/adapters/excel-tabular-reader.adapter';
+import { PdfTabularReaderAdapter } from '../../features/tabular-import/adapters/pdf-tabular-reader.adapter';
+import { IngestTabularFileUseCase } from '../../features/tabular-import/application/ingest-tabular-file.use-case';
 import { ExcelJsWriterAdapter } from '../../features/xls-export/adapters/exceljs-writer.adapter';
 import { ExportTableSpreadsheetUseCase } from '../../features/xls-export/application/export-table-spreadsheet.use-case';
 import type { IExportOptions } from '../../features/xls-export/domain/export-options.interface';
@@ -91,8 +95,13 @@ function applyWindowChrome(
  * Registra todos os handlers IPC do Electron conectando o renderer aos casos de uso hexagonais reais.
  */
 function registerExtractIpcHandlers(): void {
-  // Instancia os adaptadores reais (pdfjs-dist, cache e projetos em ~/.extract, ExcelJS e CLI agy) no Composition Root
+  // Instancia os adaptadores reais (pdfjs-dist, Excel/CSV, cache e projetos em ~/.extract, ExcelJS e CLI agy)
   const pdfExtractUseCase = new ExtractPdfTablesUseCase(new PdfjsReaderAdapter());
+  const tabularIngestUseCase = new IngestTabularFileUseCase([
+    new PdfTabularReaderAdapter(pdfExtractUseCase),
+    new ExcelTabularReaderAdapter(),
+    new CsvTabularReaderAdapter(),
+  ]);
   const cacheRepository = new HomeDirectoryCacheAdapter();
   const projectRepository = new HomeDirectoryProjectAdapter();
   const permissionPolicy = new PermissionPolicyService(
@@ -145,12 +154,17 @@ function registerExtractIpcHandlers(): void {
     },
   );
 
-  // Abre diálogo nativo do sistema operacional para seleção de arquivo PDF
+  // Abre diálogo nativo do sistema operacional para seleção de arquivo PDF, Excel ou CSV
   ipcMain.handle('extract:pick-pdf', async () => {
     const selection = await dialog.showOpenDialog({
-      title: 'Selecionar arquivo PDF com tabelas',
+      title: 'Selecionar arquivo PDF, Excel (.xlsx/.xls) ou CSV',
       properties: ['openFile'],
-      filters: [{ name: 'Documentos PDF', extensions: ['pdf'] }],
+      filters: [
+        { name: 'Arquivos Tabulares (PDF, Excel, CSV)', extensions: ['pdf', 'xlsx', 'xls', 'csv'] },
+        { name: 'Documentos PDF', extensions: ['pdf'] },
+        { name: 'Planilhas Excel', extensions: ['xlsx', 'xls'] },
+        { name: 'Arquivos CSV', extensions: ['csv'] },
+      ],
     });
     if (selection.canceled || selection.filePaths.length === 0) {
       return null;
@@ -198,9 +212,9 @@ function registerExtractIpcHandlers(): void {
     activeWorkspaceState.setActiveTableId(tableId);
   });
 
-  // Extrai tabelas reais de um PDF, audita com validation-br e copia o PDF original para ~/.extract/
+  // Extrai tabelas de PDF, Excel ou CSV, audita com validation-br e copia o original para ~/.extract/
   ipcMain.handle('extract:ingest-pdf', async (_event, filePath: string) => {
-    const extraction = await pdfExtractUseCase.executeFromPath(filePath, 'standard');
+    const extraction = await tabularIngestUseCase.executeFromPath(filePath, 'standard');
     const saved = await cacheRepository.saveExtractionFromPdfPath(filePath, extraction);
     activeWorkspaceState.setActiveDocument(saved);
     return saved;
@@ -230,7 +244,7 @@ function registerExtractIpcHandlers(): void {
         const created = await projectRepository.createProject(projectName || path.basename(filePath));
         resolvedProjectId = created.summary.projectId;
       }
-      const extraction = await pdfExtractUseCase.executeFromPath(filePath, 'standard');
+      const extraction = await tabularIngestUseCase.executeFromPath(filePath, 'standard');
       return projectRepository.addPdfFileToProject(resolvedProjectId, filePath, extraction);
     },
   );
