@@ -41,6 +41,12 @@ function exposeExtractBridge(): void {
     exportAllTablesToXlsx(fileName, tables, options) {
       return ipcRenderer.invoke('extract:export-all-xlsx', fileName, tables, options);
     },
+    discoverInstalledAgents() {
+      return ipcRenderer.invoke('extract:discover-agents');
+    },
+    runAgentTableCommand(agent, prompt, activeTable) {
+      return ipcRenderer.invoke('extract:run-agent-command', agent, prompt, activeTable);
+    },
   };
 
   // Publica a API isolada no escopo global do renderer

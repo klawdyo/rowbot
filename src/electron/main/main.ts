@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme } from 'electron';
+import { AgyCliRunnerAdapter } from '../../features/agent-chat/adapters/agy-cli-runner.adapter';
+import type { IAgentDescriptor } from '../../features/agent-chat/domain/agent-chat.interface';
 import { HomeDirectoryCacheAdapter } from '../../features/cache-storage/adapters/home-directory-cache.adapter';
 import { PdfjsReaderAdapter } from '../../features/pdf-extraction/adapters/pdfjs-reader.adapter';
 import { ExtractPdfTablesUseCase } from '../../features/pdf-extraction/application/extract-pdf-tables.use-case';
@@ -80,10 +82,11 @@ function applyWindowChrome(
  * Registra todos os handlers IPC do Electron conectando o renderer aos casos de uso hexagonais reais.
  */
 function registerExtractIpcHandlers(): void {
-  // Instancia os adaptadores reais (pdfjs-dist, cache em ~/.extract e ExcelJS) no Composition Root
+  // Instancia os adaptadores reais (pdfjs-dist, cache em ~/.extract, ExcelJS e CLI agy) no Composition Root
   const pdfExtractUseCase = new ExtractPdfTablesUseCase(new PdfjsReaderAdapter());
   const cacheRepository = new HomeDirectoryCacheAdapter();
   const xlsxExportUseCase = new ExportTableSpreadsheetUseCase(new ExcelJsWriterAdapter());
+  const agentRunner = new AgyCliRunnerAdapter();
 
   // Sincroniza tema claro/escuro e paleta da logo com o titleBarOverlay e ícone nativo do Electron
   ipcMain.handle(
@@ -192,6 +195,19 @@ function registerExtractIpcHandlers(): void {
       }
 
       return xlsxExportUseCase.exportAllTablesToFile(tables, saveResult.filePath, options);
+    },
+  );
+
+  // Descobre agentes customizados (agy agents) ou modelos disponíveis (agy models) instalados na máquina
+  ipcMain.handle('extract:discover-agents', async () => {
+    return agentRunner.discoverInstalledAgents();
+  });
+
+  // Executa comando do usuário via CLI `agy --dangerously-skip-permissions` sobre a tabela ativa autorizada
+  ipcMain.handle(
+    'extract:run-agent-command',
+    async (_event, agent: IAgentDescriptor, prompt: string, activeTable: IExtractedTable) => {
+      return agentRunner.runTableCommand(agent, prompt, activeTable);
     },
   );
 }

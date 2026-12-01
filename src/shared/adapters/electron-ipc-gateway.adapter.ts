@@ -111,24 +111,22 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
-   * Placeholder provisório enquanto a tarefa T09 (bridge CLI agy) é conectada na etapa seguinte.
+   * Consulta na máquina os agentes/modelos instalados via CLI agy no Main Process.
    */
   public async discoverInstalledAgents(): Promise<IAgentDescriptor[]> {
-    // Retorna lista vazia informando que a descoberta real via agy entra na tarefa T09
-    return [];
+    return this.bridge.discoverInstalledAgents();
   }
 
   /**
-   * Placeholder provisório enquanto a tarefa T09 (bridge CLI agy) é conectada na etapa seguinte.
+   * Executa comando autorizado pelo usuário via CLI `agy --dangerously-skip-permissions` no Main Process.
    */
   public async runAgentTableCommand(
-    _agent: IAgentDescriptor,
-    _prompt: string,
-    _activeTable: IExtractedTable,
+    agent: IAgentDescriptor,
+    prompt: string,
+    activeTable: IExtractedTable,
   ): Promise<{ reply: string; patch?: IAgentTablePatchSummary }> {
-    // Informa de forma transparente que a integração real de chat agy pertence à próxima tarefa (T09)
-    return {
-      reply: 'Integração real da CLI agy será ativada na tarefa T09; extração PDF e exportação .xlsx já estão 100% operacionais.',
-    };
+    const plainTable = JSON.parse(JSON.stringify(activeTable)) as IExtractedTable;
+    const plainAgent = JSON.parse(JSON.stringify(agent)) as IAgentDescriptor;
+    return this.bridge.runAgentTableCommand(plainAgent, prompt, plainTable);
   }
 }

@@ -1,4 +1,8 @@
 import type {
+  IAgentDescriptor,
+  IAgentTablePatchSummary,
+} from '../../features/agent-chat/domain/agent-chat.interface';
+import type {
   BrandAccentPalette,
   ThemeMode,
 } from '../../features/theme-and-branding/domain/brand-theme.interface';
@@ -34,6 +38,12 @@ export interface IExtractBridge {
     tables: IExtractedTable[],
     options: Pick<IExportOptions, 'includeHeader' | 'rowScope'>,
   ): Promise<{ filePath: string; exportedRows: number; sheetCount: number } | null>;
+  discoverInstalledAgents(): Promise<IAgentDescriptor[]>;
+  runAgentTableCommand(
+    agent: IAgentDescriptor,
+    prompt: string,
+    activeTable: IExtractedTable,
+  ): Promise<{ reply: string; patch?: IAgentTablePatchSummary }>;
 }
 
 declare global {

@@ -54,6 +54,8 @@ describe('ElectronIpcGatewayAdapter', () => {
         exportedRows: 1,
         sheetCount: 1,
       })),
+      discoverInstalledAgents: vi.fn(async () => []),
+      runAgentTableCommand: vi.fn(async () => ({ reply: 'ok' })),
     };
 
     const adapter = new ElectronIpcGatewayAdapter(bridge);
