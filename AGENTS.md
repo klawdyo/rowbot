@@ -47,7 +47,7 @@ Nenhuma implementação pode violar as regras pétreas abaixo. Todos os detalhes
 | [`.specs/03-pdf-extraction-heuristics.md`](./.specs/03-pdf-extraction-heuristics.md) | Motor de leitura de PDF, heurísticas multi-página, ruído textual e múltiplas tabelas |
 | [`.specs/04-column-detection-and-validation.md`](./.specs/04-column-detection-and-validation.md) | Detecção e validação de Email, CPF (`validation-br`) e Telefone + inconsistências |
 | [`.specs/05-cache-and-storage.md`](./.specs/05-cache-and-storage.md) | Cache local em `~/.extract/`, histórico, conferência e reprocessamento |
-| [`.specs/06-xls-export.md`](./.specs/06-xls-export.md) | Exportação `.xls` (BIFF8) e `.xlsx`, cabeçalho opcional, seleção e reordenação de colunas |
+| [`.specs/06-xls-export.md`](./.specs/06-xls-export.md) | Exportação `.xlsx` (OpenXML), cabeçalho opcional, seleção e reordenação de colunas |
 | [`.specs/07-antigravity-agent-chat.md`](./.specs/07-antigravity-agent-chat.md) | Painel inferior de chat, descoberta de agentes `agy` e edição assistida da tabela |
 | [`.specs/08-ui-ux-and-branding.md`](./.specs/08-ui-ux-and-branding.md) | Interface estilo VS Code em Vue, temas claro/escuro, logo e validação `/impeccable` |
 

@@ -33,7 +33,7 @@ Diferente de conversores online genéricos de PDF para Excel, o **Extract** roda
 
 - Extração de tabelas de PDF por drag-and-drop ou seletor de arquivo, com heurísticas para continuidade multi-página, remoção de ruído textual e detecção/mesclagem de múltiplas tabelas com mesma assinatura de colunas.
 - Identificação automática de colunas contendo Email, CPF válido (`validation-br`) e Telefone brasileiro, com marcação visual imediata de qualquer célula fora do padrão dentro dessas colunas.
-- Exportação para `.xls` (BIFF8) e `.xlsx` (OpenXML) válidos, com opção de incluir/omitir cabeçalho, selecionar colunas e reordená-las.
+- Exportação para `.xlsx` (OpenXML) válido, com opção de incluir/omitir cabeçalho, selecionar colunas e reordená-las.
 - Cache local em `~/.extract/` mantendo o PDF original copiado e os dados extraídos para consulta histórica e reprocessamento.
 - Painel inferior de chat com Antigravity CLI (`agy --dangerously-skip-permissions`); lista agentes via `agy agents` com fallback para agente padrão/modelos via `agy models` quando não houver agentes customizados instalados.
 - Tema claro e tema escuro completos.
