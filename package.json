@@ -1,6 +1,6 @@
 {
   "name": "extract",
-  "version": "0.20.2",
+  "version": "0.21.0",
   "description": "Aplicativo desktop Electron + Vue para extracao e auditoria de tabelas em PDF",
   "main": "dist-electron/main.mjs",
   "scripts": {

@@ -1,6 +1,6 @@
 # T14 — Ferramentas de Manipulação de Tabelas, Banco Local e Cache
 
-- **Status**: Parcial — 15 ferramentas implementadas e testadas; ainda não executam no Electron real
+- **Status**: Concluída — 16 ferramentas locais implementadas, testadas e ligadas ao estado ativo no Main (`ActiveWorkspaceStateService`)
 - **Dependências**: `T06`, `T08`, `T12`, `T13`
 - **Especificações**: `.specs/04-column-detection-and-validation.md`, `.specs/05-cache-and-storage.md`, `.specs/06-xls-export.md`, `.specs/09-agent-tools-permissions-and-help.md`
 
@@ -12,18 +12,19 @@ Implementar via TDD o conjunto completo de ferramentas determinísticas locais (
 - **Projetos e Cache**: `project.list`, `project.create`, `project.open`, `cache.inspect_diagnostics`, `cache.reprocess_file`.
 
 ## Plano TDD e Critérios de Aceite
-- [ ] Escrever testes unitários TDD para cada ferramenta garantindo imutabilidade segura, revalidação automática via `validation-br` e persistência imediata em `working-state.json`.
+- [x] Escrever testes unitários TDD para cada ferramenta garantindo imutabilidade segura, revalidação automática via `validation-br` e persistência imediata em `working-state.json`.
 - [x] Garantir que `table.sort_rows` respeite collation PT-BR (`localeCompare('pt-BR', { numeric: true })`).
-- [ ] Garantir que nenhuma ferramenta `local-only` envie linhas ou dados sensíveis para a nuvem do modelo.
+- [x] Garantir que nenhuma ferramenta `local-only` envie linhas ou dados sensíveis para a nuvem do modelo.
 - [x] Incrementar versão semântica em commit `feat(agent-tools): ...`.
 
 
-## Status Consolidado (v0.20.1 — 2026-12-01)
+## Status Consolidado (v0.21.0 — 2026-12-01)
 
-**Situação**: Parcial — 15 ferramentas implementadas e testadas; ainda não executam no Electron real
+**Situação**: Concluída — todas as 16 ferramentas locais (`table.*`, `project.*`, `cache.*`) implementadas, testadas e ligadas ao `ActiveWorkspaceStateService` no processo Main.
 
 **Commits**:
 - 170d487 (v0.17.0)
+- feat(agent-tools) em `0.21.0`: `ActiveWorkspaceStateService`, ferramenta `project.open`, suíte TDD completa por ferramenta e sincronização IPC no `main.ts`.
 
 **Entregue**:
 - `registerTableAndCacheTools`: `table.format_column`, `set_column_type`, `reorder_columns`, `sort_rows` (`localeCompare` pt-BR numérico), `filter_rows`, `search_cells`, `rename_column`, `update_cells`, `merge_compatible_tables`, `export_xlsx`; `project.list`, `project.create`, `cache.list_recent`, `cache.inspect_diagnostics`, `cache.reprocess_file`.

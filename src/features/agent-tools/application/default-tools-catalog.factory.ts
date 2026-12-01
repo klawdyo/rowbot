@@ -40,6 +40,7 @@ export function buildDefaultToolsCatalogDescriptors(): IToolDescriptorForUi[] {
       exportTableToXlsx: noopAsync,
       listProjects: async () => [],
       createProject: noopAsync,
+      openProject: async () => null,
       listRecentCacheEntries: async () => [],
       reprocessCachedEntry: noopAsync,
     },

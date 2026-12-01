@@ -645,6 +645,51 @@ export function registerTableAndCacheTools(
     },
   });
 
+  // 12b. Abertura de projeto multi-PDF existente
+  registry.register<{ projectId: string }>({
+    id: 'project.open',
+    title: 'Abrir projeto salvo',
+    category: 'project-cache',
+    privacy: 'local-only',
+    description: 'Carrega um projeto multi-PDF existente em ~/.extract/projects/ pelo seu identificador.',
+    requiresPermission: false,
+    permissionKeyHint: 'Execução local automática',
+    parameters: [
+      { name: 'projectId', type: 'string', required: true, description: 'Identificador do projeto.' },
+    ],
+    examplePrompts: ['Abrir o projeto Folha 2026'],
+    execute: async (args) => {
+      // Verifica se o provedor de abertura de projetos foi injetado
+      if (!deps.openProject) {
+        return {
+          ok: false,
+          status: 'error',
+          summary: 'Abertura de projetos não configurada neste ambiente.',
+          stepLabel: 'project.open indisponível',
+        };
+      }
+
+      // Carrega o projeto pelo ID e retorna erro amigável caso não exista
+      const project = await deps.openProject(String(args.projectId));
+      if (!project) {
+        return {
+          ok: false,
+          status: 'error',
+          summary: `Projeto "${args.projectId}" não encontrado em ~/.extract/projects/.`,
+          stepLabel: 'Projeto não encontrado',
+        };
+      }
+
+      return {
+        ok: true,
+        status: 'executed',
+        summary: `Projeto "${project.summary.name}" aberto (${project.summary.fileCount} arquivo(s)).`,
+        stepLabel: `project.open(${project.summary.name})`,
+        data: project.summary,
+      };
+    },
+  });
+
   // 13. Consulta do histórico em cache local (~/.extract/)
   registry.register({
     id: 'cache.list_recent',

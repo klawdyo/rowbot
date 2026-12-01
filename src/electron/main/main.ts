@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme } from 'electron';
 import { AgyCliRunnerAdapter } from '../../features/agent-chat/adapters/agy-cli-runner.adapter';
 import type { IAgentDescriptor } from '../../features/agent-chat/domain/agent-chat.interface';
+import { ActiveWorkspaceStateService } from '../../features/agent-tools/application/active-workspace-state.service';
 import { createFullToolRegistry } from '../../features/agent-tools/application/default-tools-catalog.factory';
 import { HomeDirectoryCacheAdapter } from '../../features/cache-storage/adapters/home-directory-cache.adapter';
 import { NodeFilesystemAdapter } from '../../features/machine-tools/adapters/node-filesystem.adapter';
@@ -100,20 +101,27 @@ function registerExtractIpcHandlers(): void {
   );
   const xlsxExportUseCase = new ExportTableSpreadsheetUseCase(new ExcelJsWriterAdapter());
   const agentRunner = new AgyCliRunnerAdapter();
+  const activeWorkspaceState = new ActiveWorkspaceStateService((doc) =>
+    cacheRepository.saveWorkingState(doc),
+  );
   const toolRegistry = createFullToolRegistry(
     {
-      getActiveTable: () => null,
-      getActiveDocument: () => null,
-      saveActiveTable: async () => undefined,
+      getActiveTable: () => activeWorkspaceState.getActiveTable(),
+      getActiveDocument: () => activeWorkspaceState.getActiveDocument(),
+      saveActiveTable: (tbl) => activeWorkspaceState.saveActiveTable(tbl),
+      replaceActiveTables: (tables) => activeWorkspaceState.replaceActiveTables(tables),
       exportTableToXlsx: (tbl, opts, outPath) =>
         xlsxExportUseCase.exportSingleTableToFile(tbl, opts, outPath),
       listProjects: () => projectRepository.listProjects(),
       createProject: (name) => projectRepository.createProject(name),
+      openProject: (projectId) => projectRepository.loadProject(projectId),
       listRecentCacheEntries: () => cacheRepository.listRecentEntries(),
       reprocessCachedEntry: async (entryId, profile) => {
         const cachedPdfPath = cacheRepository.getCachedPdfPath(entryId);
         const extraction = await pdfExtractUseCase.executeFromPath(cachedPdfPath, profile);
-        return cacheRepository.saveExtractionFromPdfPath(cachedPdfPath, extraction);
+        const saved = await cacheRepository.saveExtractionFromPdfPath(cachedPdfPath, extraction);
+        activeWorkspaceState.setActiveDocument(saved);
+        return saved;
       },
     },
     {
@@ -157,18 +165,28 @@ function registerExtractIpcHandlers(): void {
 
   // Carrega um documento completo salvo anteriormente em ~/.extract/cache/<entryId>
   ipcMain.handle('extract:load-cached', async (_event, entryId: string) => {
-    return cacheRepository.loadDocument(entryId);
+    const loaded = await cacheRepository.loadDocument(entryId);
+    activeWorkspaceState.setActiveDocument(loaded);
+    return loaded;
   });
 
   // Persiste alterações diretas na tabela em ~/.extract/cache/<entryId>/working-state.json
   ipcMain.handle('extract:save-working-state', async (_event, document) => {
+    activeWorkspaceState.setActiveDocument(document, activeWorkspaceState.getActiveTable()?.id ?? null);
     await cacheRepository.saveWorkingState(document);
+  });
+
+  // Atualiza qual aba de tabela está em foco no renderer para as ferramentas locais
+  ipcMain.handle('extract:set-active-table', async (_event, tableId: string | null) => {
+    activeWorkspaceState.setActiveTableId(tableId);
   });
 
   // Extrai tabelas reais de um PDF, audita com validation-br e copia o PDF original para ~/.extract/
   ipcMain.handle('extract:ingest-pdf', async (_event, filePath: string) => {
     const extraction = await pdfExtractUseCase.executeFromPath(filePath, 'standard');
-    return cacheRepository.saveExtractionFromPdfPath(filePath, extraction);
+    const saved = await cacheRepository.saveExtractionFromPdfPath(filePath, extraction);
+    activeWorkspaceState.setActiveDocument(saved);
+    return saved;
   });
 
   // Lista projetos multi-PDF persistidos em ~/.extract/projects-index.json
@@ -206,7 +224,9 @@ function registerExtractIpcHandlers(): void {
     async (_event, entryId: string, profile: HeuristicProfile) => {
       const cachedPdfPath = cacheRepository.getCachedPdfPath(entryId);
       const extraction = await pdfExtractUseCase.executeFromPath(cachedPdfPath, profile);
-      return cacheRepository.saveExtractionFromPdfPath(cachedPdfPath, extraction);
+      const saved = await cacheRepository.saveExtractionFromPdfPath(cachedPdfPath, extraction);
+      activeWorkspaceState.setActiveDocument(saved);
+      return saved;
     },
   );
 

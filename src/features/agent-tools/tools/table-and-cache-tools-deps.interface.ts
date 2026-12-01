@@ -25,6 +25,7 @@ export interface ITableAndCacheToolsDeps {
   ) => Promise<{ filePath: string; exportedRows: number }>;
   listProjects: () => Promise<IExtractProjectSummary[]>;
   createProject: (name: string) => Promise<IExtractProject>;
+  openProject?: (projectId: string) => Promise<IExtractProject | null>;
   listRecentCacheEntries: () => Promise<ICacheEntrySummary[]>;
   reprocessCachedEntry: (entryId: string, profile: HeuristicProfile) => Promise<ICachedDocument>;
 }

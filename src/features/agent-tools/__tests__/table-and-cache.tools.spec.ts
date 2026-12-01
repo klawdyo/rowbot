@@ -144,4 +144,186 @@ describe('Table, Local DB & Cache Deterministic Tools (T14)', () => {
     expect(listProjRes.ok).toBe(true);
     expect(listProjRes.data).toHaveLength(1);
   });
+
+  it('cobre set_column_type, filter_rows, rename_column, update_cells, merge_compatible_tables, project.open e cache.*', async () => {
+    const tempDir = await mkdtemp(path.join(os.tmpdir(), 'extract-t14-all-'));
+    tempDirs.push(tempDir);
+
+    const tableOne: IExtractedTable = {
+      id: 'tbl-1',
+      name: 'Lote 1',
+      pageRange: { start: 1, end: 1 },
+      columns: [
+        { id: 'col-doc', header: 'Documento', semanticType: 'generic', confidence: 0 },
+        { id: 'col-mail', header: 'Contato', semanticType: 'email', confidence: 1 },
+      ],
+      rows: [
+        { id: 'r1', sourcePage: 1, cells: { 'col-doc': '52998224725', 'col-mail': 'ana@ifrn.edu.br' } },
+        { id: 'r2', sourcePage: 1, cells: { 'col-doc': '12345678900', 'col-mail': 'invalido' } },
+      ],
+      issues: [],
+    };
+    const tableTwo: IExtractedTable = {
+      id: 'tbl-2',
+      name: 'Lote 2',
+      pageRange: { start: 2, end: 2 },
+      columns: [...tableOne.columns],
+      rows: [
+        { id: 'r3', sourcePage: 2, cells: { 'col-doc': '11144477735', 'col-mail': 'bia@ifrn.edu.br' } },
+      ],
+      issues: [],
+    };
+
+    const doc: ICachedDocument = {
+      summary: {
+        id: 'doc-2',
+        fileName: 'lote.pdf',
+        sourcePath: 'lote.pdf',
+        cacheDirectoryPath: tempDir,
+        analyzedAt: 'agora',
+        tableCount: 2,
+        totalRows: 3,
+        totalIssues: 0,
+      },
+      diagnostics: {
+        totalPages: 2,
+        repeatedHeadersRemoved: 2,
+        discardedTextBlocks: 5,
+        heuristicProfile: 'standard',
+      },
+      tables: [tableOne, tableTwo],
+      mergeCandidates: [],
+    };
+
+    const projectRepo = new HomeDirectoryProjectAdapter(tempDir);
+    const createdProject = await projectRepo.createProject('Projeto Teste');
+    const saveSpy = vi.fn(async () => undefined);
+    const replaceSpy = vi.fn(async (tables: IExtractedTable[]) => {
+      doc.tables = tables;
+    });
+    const reprocessSpy = vi.fn(async (_entryId: string, profile: 'standard' | 'dense-columns' | 'loose-alignment') => ({
+      ...doc,
+      diagnostics: { ...doc.diagnostics, heuristicProfile: profile },
+    }));
+
+    const registry = new ToolRegistryService();
+    registerTableAndCacheTools(registry, {
+      getActiveTable: () => doc.tables[0] ?? null,
+      getActiveDocument: () => doc,
+      saveActiveTable: saveSpy,
+      replaceActiveTables: replaceSpy,
+      exportTableToXlsx: async () => ({ filePath: 'out.xlsx', exportedRows: 0 }),
+      listProjects: () => projectRepo.listProjects(),
+      createProject: (name) => projectRepo.createProject(name),
+      openProject: (projectId) => projectRepo.loadProject(projectId),
+      listRecentCacheEntries: async () => [doc.summary],
+      reprocessCachedEntry: reprocessSpy,
+    });
+
+    const executor = new ExecuteAgentToolUseCase(registry);
+
+    // 1. Reclassifica coluna Documento -> cpf e revalida via validation-br
+    const setTypeRes = await executor.execute<{ issuesCount: number }>('table.set_column_type', {
+      columnSelector: 'Documento',
+      semanticType: 'cpf',
+    });
+    expect(setTypeRes.ok).toBe(true);
+    expect(tableOne.columns[0].semanticType).toBe('cpf');
+    expect(setTypeRes.data?.issuesCount).toBe(2); // r2 tem CPF e e-mail inválidos
+
+    // 2. Filtra linhas com inconsistências e linhas válidas
+    const issuesFilter = await executor.execute<{ matchedCount: number; rowIds: string[] }>('table.filter_rows', {
+      mode: 'issues',
+    });
+    expect(issuesFilter.ok).toBe(true);
+    expect(issuesFilter.data?.matchedCount).toBe(1);
+    expect(issuesFilter.data?.rowIds).toEqual(['r2']);
+
+    const validFilter = await executor.execute<{ matchedCount: number }>('table.filter_rows', {
+      mode: 'valid',
+      query: 'ana',
+    });
+    expect(validFilter.ok).toBe(true);
+    expect(validFilter.data?.matchedCount).toBe(1);
+
+    // 3. Renomeia coluna
+    const renameRes = await executor.execute('table.rename_column', {
+      columnSelector: 'Contato',
+      newHeader: 'E-mail',
+    });
+    expect(renameRes.ok).toBe(true);
+    expect(tableOne.columns[1].header).toBe('E-mail');
+
+    // 4. Atualiza células inválidas da linha r2 e verifica queda nas inconsistências
+    const updateRes = await executor.execute<{ appliedCount: number; remainingIssues: number }>('table.update_cells', {
+      updates: [
+        { rowId: 'r2', columnId: 'col-doc', nextValue: '11144477735' },
+        { rowId: 'r2', columnId: 'col-mail', nextValue: 'carlos@ifrn.edu.br' },
+      ],
+    });
+    expect(updateRes.ok).toBe(true);
+    expect(updateRes.data?.appliedCount).toBe(2);
+    expect(updateRes.data?.remainingIssues).toBe(0);
+
+    // 5. Unifica tabelas compatíveis
+    const mergeRes = await executor.execute<{ totalRows: number }>('table.merge_compatible_tables', {
+      tableIds: ['tbl-1', 'tbl-2'],
+    });
+    expect(mergeRes.ok).toBe(true);
+    expect(mergeRes.data?.totalRows).toBe(3);
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+
+    // 6. Abre projeto existente e trata projeto inexistente
+    const openOk = await executor.execute('project.open', {
+      projectId: createdProject.summary.projectId,
+    });
+    expect(openOk.ok).toBe(true);
+
+    const openMissing = await executor.execute('project.open', {
+      projectId: 'inexistente',
+    });
+    expect(openMissing.ok).toBe(false);
+
+    // 7. Cache: list_recent, inspect_diagnostics e reprocess_file
+    const recentRes = await executor.execute<unknown[]>('cache.list_recent', {});
+    expect(recentRes.ok).toBe(true);
+    expect(recentRes.data).toHaveLength(1);
+
+    const diagRes = await executor.execute<{ totalPages: number }>('cache.inspect_diagnostics', {});
+    expect(diagRes.ok).toBe(true);
+    expect(diagRes.data?.totalPages).toBe(2);
+
+    const reprocRes = await executor.execute('cache.reprocess_file', {
+      entryId: 'doc-2',
+      profile: 'dense-columns',
+    });
+    expect(reprocRes.ok).toBe(true);
+    expect(reprocessSpy).toHaveBeenCalledWith('doc-2', 'dense-columns');
+  });
+
+  it('retorna erro amigável quando não há tabela ativa nas ferramentas locais', async () => {
+    const registry = new ToolRegistryService();
+    registerTableAndCacheTools(registry, {
+      getActiveTable: () => null,
+      getActiveDocument: () => null,
+      saveActiveTable: async () => undefined,
+      exportTableToXlsx: async () => ({ filePath: '', exportedRows: 0 }),
+      listProjects: async () => [],
+      createProject: async () => {
+        throw new Error('unused');
+      },
+      listRecentCacheEntries: async () => [],
+      reprocessCachedEntry: async () => {
+        throw new Error('unused');
+      },
+    });
+    const executor = new ExecuteAgentToolUseCase(registry);
+
+    const res = await executor.execute('table.format_column', {
+      columnSelector: 'CPF',
+      mode: 'mask',
+    });
+    expect(res.ok).toBe(false);
+    expect(res.status).toBe('error');
+  });
 });
