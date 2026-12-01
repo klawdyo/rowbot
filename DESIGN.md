@@ -106,12 +106,11 @@ O sistema visual do **Extract** materializa um **workbench desktop técnico** in
 
 ## Layout
 
-- **Shell fixo `100vh` sem rolagem externa**:
-  - Title Bar (`38px`)
-  - Activity Bar (`46px`) + Sidebar colapsável (`256px`)
-  - Área de Editor com abas (`35px`) + Welcome ou Grade Tabular + Painel inferior redimensionável do chat `agy` (`176px` inicial; `216px` com resposta ativa)
-  - Status Bar (`24px`)
-- **Tela Welcome**: duas colunas assimétricas diretamente sobre `--bg-editor` (`Iniciar` + `Recentes` à esquerda; zona de Drag-and-Drop + `Fluxo de Trabalho` à direita), cabendo integralmente em `1440×900` acima do painel inferior.
+- **Hierarquia visual em dois níveis (`100vh` sem rolagem externa)**:
+  - **Nível 1 — Title Bar (`40px`)**: logo `Extract` + abas de **Projetos (PDFs)** abertos simultaneamente (marcador de status verde/vermelho, botão `×` no hover/ativo, fechamento via clique do scroll) + botão `+` para abrir a tela Welcome. Quando 0 projetos estão abertos, o app exibe apenas a tela Welcome sem sidebar de projeto.
+  - **Nível 2 — Escopo do Projeto Ativo**: Activity Bar (`46px`) + Sidebar (`256px`) exibindo exclusivamente as tabelas e diagnósticos do projeto em foco + barra de abas fecháveis de tabelas (com marcador de status, `×` no hover e clique do scroll) + Grade Tabular com cabeçalhos limpos e formatador determinístico local por coluna.
+  - **Painel Inferior (`AgentChatPanel.vue`)**: redimensionável/recolhível, diferenciando visualmente usuário (balão à direita), cadeia de execução/pensamento (etapas com selo `Local` ou `Nuvem`), resposta do modelo (esquerda), cartão de consentimento explícito para nuvem e avisos de sistema (pílula central).
+  - **Status Bar (`24px`)**: cache `~/.extract`, contagem de projetos abertos, linhas/colunas, inconsistências, agente `agy` e versão semântica.
 
 ## Elevation & Depth
 
