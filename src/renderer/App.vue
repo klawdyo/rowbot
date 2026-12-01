@@ -230,7 +230,7 @@ function getActivePaletteLabel(): string {
             type="button"
             class="activity-btn"
             :disabled="!workspaceStore.activeTable"
-            title="Exportar Planilha (.xls / .xlsx)"
+            title="Exportar Planilha (.xlsx)"
             aria-label="Exportar Planilha"
             @click="handleOpenExportFromShell"
           >

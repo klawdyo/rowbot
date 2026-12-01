@@ -58,13 +58,13 @@ async function handleConfirmExport(): Promise<void> {
     v-if="exportStore.isOpen && workspaceStore.activeTable"
     class="drawer-backdrop"
     role="dialog"
-    aria-label="Exportar planilha XLS ou XLSX"
+    aria-label="Exportar planilha XLSX"
     @click.self="exportStore.closeDrawer()"
   >
     <div class="export-drawer">
       <header class="drawer-header">
         <div>
-          <h2 class="drawer-title">Exportar Planilha</h2>
+          <h2 class="drawer-title">Exportar Planilha (.xlsx)</h2>
           <p class="drawer-subtitle">{{ workspaceStore.activeTable.name }}</p>
         </div>
         <button
@@ -78,31 +78,6 @@ async function handleConfirmExport(): Promise<void> {
       </header>
 
       <div class="drawer-body">
-        <!-- Formato do arquivo -->
-        <section class="field-group">
-          <h3 class="field-heading">Formato de saída</h3>
-          <div class="format-pair">
-            <button
-              type="button"
-              class="format-btn"
-              :class="{ 'is-active': exportStore.format === 'xls' }"
-              @click="exportStore.format = 'xls'"
-            >
-              <strong>.xls (BIFF8)</strong>
-              <span>Excel 97–2003 válido</span>
-            </button>
-            <button
-              type="button"
-              class="format-btn"
-              :class="{ 'is-active': exportStore.format === 'xlsx' }"
-              @click="exportStore.format = 'xlsx'"
-            >
-              <strong>.xlsx (OpenXML)</strong>
-              <span>Excel moderno</span>
-            </button>
-          </div>
-        </section>
-
         <!-- Opção com ou sem cabeçalho + escopo de linhas -->
         <section class="field-group">
           <h3 class="field-heading">Estrutura da planilha</h3>

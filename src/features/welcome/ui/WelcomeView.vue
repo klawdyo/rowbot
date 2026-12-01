@@ -246,7 +246,7 @@ function handleOpenLogoGallery(): void {
               <button type="button" class="walkthrough-item" @click="handleOpenDemoDocument">
                 <FileSpreadsheet :size="18" :stroke-width="1.75" class="walkthrough-icon" />
                 <div class="walkthrough-text">
-                  <span class="walkthrough-title">Exportação .xls e .xlsx sob medida</span>
+                  <span class="walkthrough-title">Exportação .xlsx sob medida</span>
                   <span class="walkthrough-desc">
                     Escolha com ou sem cabeçalho, selecione colunas e reordene antes de gerar a planilha.
                   </span>

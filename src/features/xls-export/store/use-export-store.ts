@@ -12,9 +12,9 @@ import { getAppGateway } from '../../../shared/adapters/app-gateway.registry';
  * Gerencia o drawer de exportação XLS/XLSX, cabeçalho opcional, seleção e reordenação de colunas.
  */
 export const useExportStore = defineStore('xls-export', () => {
-  // Estado de abertura e configuração da exportação
+  // Estado de abertura e configuração da exportação (.xlsx OpenXML)
   const isOpen = ref<boolean>(false);
-  const format = ref<SpreadsheetExportFormat>('xls');
+  const format = ref<SpreadsheetExportFormat>('xlsx');
   const includeHeader = ref<boolean>(true);
   const rowScope = ref<ExportRowScope>('all');
   const columns = ref<IExportColumnConfig[]>([]);

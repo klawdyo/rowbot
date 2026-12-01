@@ -236,7 +236,7 @@ function handleOpenExport(): void {
 
         <button type="button" class="primary-btn" @click="handleOpenExport">
           <Download :size="14" :stroke-width="1.75" />
-          <span>Exportar XLS</span>
+          <span>Exportar XLSX</span>
         </button>
       </div>
     </div>

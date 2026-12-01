@@ -1,9 +1,9 @@
 import type { SemanticColumnType } from '../../data-validation/domain/cell-validation-issue.interface';
 
 /**
- * Define os formatos de planilha suportados na exportação.
+ * Define o formato de planilha oficial suportado na exportação (.xlsx OpenXML).
  */
-export type SpreadsheetExportFormat = 'xls' | 'xlsx';
+export type SpreadsheetExportFormat = 'xlsx';
 
 /**
  * Define o escopo de linhas incluídas na planilha exportada.
@@ -21,11 +21,22 @@ export interface IExportColumnConfig {
 }
 
 /**
- * Agrupa todas as opções configuráveis para exportação em .xls ou .xlsx.
+ * Agrupa todas as opções configuráveis para exportação em .xlsx.
  */
 export interface IExportOptions {
   format: SpreadsheetExportFormat;
   includeHeader: boolean;
   rowScope: ExportRowScope;
   columns: IExportColumnConfig[];
+}
+
+/**
+ * Representa uma aba individual pronta para escrita em arquivo .xlsx.
+ */
+export interface ISpreadsheetWorksheetPayload {
+  sheetName: string;
+  headers: string[];
+  includeHeader: boolean;
+  textColumnIndexes: number[];
+  rows: string[][];
 }
