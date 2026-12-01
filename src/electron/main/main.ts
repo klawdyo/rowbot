@@ -45,6 +45,11 @@ function registerExtractIpcHandlers(): void {
     return cacheRepository.loadDocument(entryId);
   });
 
+  // Persiste alterações diretas na tabela em ~/.extract/cache/<entryId>/working-state.json
+  ipcMain.handle('extract:save-working-state', async (_event, document) => {
+    await cacheRepository.saveWorkingState(document);
+  });
+
   // Extrai tabelas reais de um PDF, audita com validation-br e copia o PDF original para ~/.extract/
   ipcMain.handle('extract:ingest-pdf', async (_event, filePath: string) => {
     const extraction = await pdfExtractUseCase.executeFromPath(filePath, 'standard');

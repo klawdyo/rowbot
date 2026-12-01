@@ -67,7 +67,12 @@ export const useExportStore = defineStore('xls-export', () => {
   function applyColumnPreset(preset: 'all' | 'semantic-only'): void {
     // Atualiza a seleção de cada coluna de acordo com o preset escolhido
     for (const col of columns.value) {
-      col.included = preset === 'all' ? true : col.semanticType !== 'generic';
+      col.included =
+        preset === 'all'
+          ? true
+          : col.semanticType === 'email' ||
+            col.semanticType === 'cpf' ||
+            col.semanticType === 'phone';
     }
   }
 

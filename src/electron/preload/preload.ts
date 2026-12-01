@@ -23,6 +23,9 @@ function exposeExtractBridge(): void {
     loadCachedDocument(entryId: string) {
       return ipcRenderer.invoke('extract:load-cached', entryId);
     },
+    saveWorkingState(document) {
+      return ipcRenderer.invoke('extract:save-working-state', document);
+    },
     ingestPdfPath(filePath: string) {
       return ipcRenderer.invoke('extract:ingest-pdf', filePath);
     },

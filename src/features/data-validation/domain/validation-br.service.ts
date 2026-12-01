@@ -17,8 +17,8 @@ export function validateCellValue(
   columnType: SemanticColumnType,
   rawValue: string,
 ): ICellValidationIssue | null {
-  // Ignora colunas genéricas que não possuem regra semântica obrigatória
-  if (columnType === 'generic') {
+  // Ignora colunas genéricas e de nome livre que não possuem erro de dígito verificador
+  if (columnType === 'generic' || columnType === 'name') {
     return null;
   }
 
@@ -44,7 +44,7 @@ export function validateCellValue(
         columnId,
         columnType,
         code: 'INVALID_CPF',
-        message: 'CPF inválido segundo validation-br (dígitos verificadores ou formato incorreto).',
+        message: 'CPF inválido (dígitos verificadores ou formato incorreto).',
         rawValue,
       };
     }
@@ -59,7 +59,7 @@ export function validateCellValue(
         columnId,
         columnType,
         code: 'INVALID_EMAIL',
-        message: 'E-mail inválido segundo validation-br (formato ou domínio incorreto).',
+        message: 'E-mail inválido (formato ou domínio incorreto).',
         rawValue,
       };
     }
@@ -74,7 +74,7 @@ export function validateCellValue(
         columnId,
         columnType,
         code: 'INVALID_PHONE',
-        message: 'Telefone brasileiro inválido segundo validation-br (verifique DDD e dígitos).',
+        message: 'Telefone brasileiro inválido (verifique DDD e quantidade de dígitos).',
         rawValue,
       };
     }
@@ -181,16 +181,34 @@ export function classifyColumnSemanticType(
     return { semanticType: 'cpf', confidence: Math.min(1, Number(cpfScore.toFixed(2))) };
   }
 
+  // Identifica coluna de Nome próprio quando o cabeçalho indica nome/pessoa e valores são predominantemente alfabéticos
+  const isNameHeader =
+    normalizedHeader.includes('nome') ||
+    normalizedHeader.includes('responsavel') ||
+    normalizedHeader.includes('servidor') ||
+    normalizedHeader.includes('estudante') ||
+    normalizedHeader.includes('aluno');
+  if (isNameHeader) {
+    const alphabeticRatio =
+      nonEmptyValues.filter((val) => /^[A-Za-zÀ-ÿ\s'.-]+$/.test(val) && val.includes(' ')).length /
+      nonEmptyValues.length;
+    if (alphabeticRatio >= 0.6) {
+      return { semanticType: 'name', confidence: 0.85 };
+    }
+  }
+
   // Mantém a coluna como texto genérico quando nenhum tipo semântico atinge confiança suficiente
   return { semanticType: 'generic', confidence: 0 };
 }
 
 /**
- * Formata o rótulo humano em português para um tipo semântico de coluna.
+ * Formata o rótulo humano limpo em português para um tipo semântico de coluna (sem expor nome de biblioteca).
  */
 export function formatSemanticLabel(columnType: SemanticColumnType): string {
-  // Mapeia cada identificador interno em inglês para o rótulo exibido ao usuário
+  // Mapeia cada identificador interno em inglês para o rótulo limpo exibido ao usuário
   switch (columnType) {
+    case 'name':
+      return 'Nome';
     case 'email':
       return 'E-mail';
     case 'cpf':

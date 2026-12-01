@@ -1,7 +1,7 @@
 /**
  * Define os tipos semânticos detectáveis automaticamente em colunas de tabelas extraídas.
  */
-export type SemanticColumnType = 'email' | 'cpf' | 'phone' | 'generic';
+export type SemanticColumnType = 'name' | 'email' | 'cpf' | 'phone' | 'generic';
 
 /**
  * Define os códigos padronizados de inconsistência encontrados em células auditadas.
@@ -18,7 +18,7 @@ export type ValidationIssueCode =
 export interface ICellValidationIssue {
   rowId: string;
   columnId: string;
-  columnType: Exclude<SemanticColumnType, 'generic'>;
+  columnType: 'email' | 'cpf' | 'phone';
   code: ValidationIssueCode;
   message: string;
   rawValue: string;

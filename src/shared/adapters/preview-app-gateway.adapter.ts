@@ -344,6 +344,14 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
+   * Persiste imediatamente no repositório em memória as edições feitas na tabela pelo usuário.
+   */
+  public async saveWorkingState(document: ICachedDocument): Promise<void> {
+    // Salva clone profundo do estado editado para sobreviver à troca e reabertura de projetos
+    this.documents[document.summary.id] = structuredClone(document);
+  }
+
+  /**
    * Simula a ingestão de um novo PDF arrastado para a janela, copiando para ~/.extract e extraindo tabelas.
    */
   public async ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument> {

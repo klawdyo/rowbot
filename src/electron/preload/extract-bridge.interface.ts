@@ -14,6 +14,7 @@ export interface IExtractBridge {
   pickPdfFile(): Promise<string | null>;
   listRecentEntries(): Promise<ICacheEntrySummary[]>;
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
+  saveWorkingState(document: ICachedDocument): Promise<void>;
   ingestPdfPath(filePath: string): Promise<ICachedDocument>;
   reprocessCachedDocument(
     entryId: string,

@@ -15,6 +15,7 @@ import type { IExportOptions } from '../../features/xls-export/domain/export-opt
 export interface IAppGatewayPort {
   listRecentEntries(): Promise<ICacheEntrySummary[]>;
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
+  saveWorkingState(document: ICachedDocument): Promise<void>;
   ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument>;
   reprocessCachedDocument(
     entryId: string,

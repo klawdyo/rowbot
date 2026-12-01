@@ -77,9 +77,9 @@ describe('ExtractPdfTablesUseCase + PdfjsReaderAdapter (Real Multi-Page PDF)', (
     expect(primaryTable.pageRange).toEqual({ start: 1, end: 2 });
     expect(primaryTable.rows).toHaveLength(5);
 
-    // Verifica identificação automática das colunas semânticas via validation-br
+    // Verifica identificação automática das colunas semânticas via validation-br + Nome PT-BR
     expect(primaryTable.columns.map((col) => col.semanticType)).toEqual([
-      'generic',
+      'name',
       'cpf',
       'email',
       'phone',

@@ -41,6 +41,7 @@ describe('ElectronIpcGatewayAdapter', () => {
       pickPdfFile: vi.fn(async () => 'C:\\temp\\dados.pdf'),
       listRecentEntries: vi.fn(async () => [mockDocument.summary]),
       loadCachedDocument: vi.fn(async () => mockDocument),
+      saveWorkingState: vi.fn(async () => undefined),
       ingestPdfPath: vi.fn(async () => mockDocument),
       reprocessCachedDocument: vi.fn(async () => mockDocument),
       exportTableToXlsx: vi.fn(async () => ({

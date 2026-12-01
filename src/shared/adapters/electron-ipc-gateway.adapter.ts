@@ -42,6 +42,14 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
+   * Persiste imediatamente em ~/.extract/cache/<id>/working-state.json as alterações feitas na tabela.
+   */
+  public async saveWorkingState(document: ICachedDocument): Promise<void> {
+    // Envia o estado atualizado ao Main Process para gravação atômica em disco
+    await this.bridge.saveWorkingState(document);
+  }
+
+  /**
    * Extrai tabelas reais de um PDF a partir do caminho nativo no disco e grava cópia em ~/.extract/.
    */
   public async ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument> {
