@@ -1,9 +1,10 @@
 import type { SemanticColumnType } from './cell-validation-issue.interface';
 
 /**
- * Define os modos determinísticos de formatação suportados localmente via Value-Objects.
+ * Define os modos determinísticos de exibição/formatação suportados localmente via Value-Objects.
  */
 export type ColumnFormatMode =
+  | 'original'
   | 'mask'
   | 'mask-country'
   | 'raw'
@@ -31,12 +32,12 @@ export interface IDeterministicLocalToolPlan {
 }
 
 /**
- * Resume o resultado de uma formatação determinística aplicada sobre uma coluna da tabela.
+ * Resume o resultado da alteração do modo de exibição determinístico de uma coluna (sem mutar valores internos).
  */
 export interface IColumnFormatExecutionResult {
   columnId: string;
   columnHeader: string;
   mode: ColumnFormatMode;
-  updatedRows: number;
+  formattedRows: number;
   skippedInvalidRows: number;
 }

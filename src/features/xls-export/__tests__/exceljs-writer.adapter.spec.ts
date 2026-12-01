@@ -119,4 +119,26 @@ describe('ExportTableSpreadsheetUseCase + ExcelJsWriterAdapter (.xlsx)', () => {
       await rm(tempDir, { recursive: true, force: true });
     }
   });
+
+  it('projects column displayFormat (e.g. redact) into the exported .xlsx without mutating internal cell values', async () => {
+    const tempDir = await mkdtemp(path.join(os.tmpdir(), 'extract-xlsx-display-'));
+    try {
+      const table = buildSampleTable();
+      // Define CPF válido no valor interno e ativa modo ofuscado (redact) apenas na projeção da coluna
+      table.rows[0].cells.c2 = '52998224725';
+      table.columns[1].displayFormat = 'redact';
+
+      const useCase = new ExportTableSpreadsheetUseCase(new ExcelJsWriterAdapter());
+      const outPath = path.join(tempDir, 'redacted.xlsx');
+      await useCase.exportAllTablesToFile([table], outPath);
+
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.readFile(outPath);
+      expect(workbook.worksheets[0].getRow(2).getCell(2).value).toBe('***.982.247-**');
+      // Valor interno continua intacto e imutável
+      expect(table.rows[0].cells.c2).toBe('52998224725');
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
 });

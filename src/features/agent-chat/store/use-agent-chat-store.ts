@@ -131,7 +131,7 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
         (col) => col.semanticType === localPlan.targetType,
       );
 
-      let totalUpdated = 0;
+      let totalFormatted = 0;
       let totalSkippedInvalid = 0;
       const columnNames: string[] = [];
 
@@ -141,7 +141,7 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
           localPlan.mode as ColumnFormatMode,
         );
         if (result) {
-          totalUpdated += result.updatedRows;
+          totalFormatted += result.formattedRows;
           totalSkippedInvalid += result.skippedInvalidRows;
           columnNames.push(result.columnHeader);
         }
@@ -149,9 +149,9 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
 
       const skippedDetail =
         totalSkippedInvalid === 1
-          ? ' 1 célula inválida foi preservada intacta para sua conferência.'
+          ? ' 1 célula inválida foi mantida sem alteração para sua conferência.'
           : totalSkippedInvalid > 1
-            ? ` ${totalSkippedInvalid} células inválidas foram preservadas intactas para sua conferência.`
+            ? ` ${totalSkippedInvalid} células inválidas foram mantidas sem alteração para sua conferência.`
             : '';
 
       messages.value.push({
@@ -173,12 +173,12 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
           },
           {
             id: `st-3-${Date.now()}`,
-            label: 'Tabela revalidada e salva em working-state.json',
+            label: 'Modo de exibição atualizado (valor interno preservado imutável) e salvo em working-state.json',
             status: 'done',
             scope: 'local',
           },
         ],
-        content: `Padronizei localmente a(s) coluna(s) ${columnNames.join(', ')}: ${totalUpdated} célula(s) atualizada(s).${skippedDetail}`,
+        content: `Atualizei a exibição da(s) coluna(s) ${columnNames.join(', ')} para "${localPlan.mode}" (${totalFormatted} célula(s) válidas; valor interno preservado e reversível).${skippedDetail}`,
       });
       return;
     }

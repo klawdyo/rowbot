@@ -2,6 +2,7 @@ import type {
   ICellValidationIssue,
   SemanticColumnType,
 } from '../../data-validation/domain/cell-validation-issue.interface';
+import type { ColumnFormatMode } from '../../data-validation/domain/column-format-mode.interface';
 
 /**
  * Representa uma coluna detectada em uma tabela extraída de PDF.
@@ -11,6 +12,7 @@ export interface ITableColumn {
   header: string;
   semanticType: SemanticColumnType;
   confidence: number;
+  displayFormat?: ColumnFormatMode;
 }
 
 /**

@@ -18,7 +18,10 @@ import {
 } from '@lucide/vue';
 import type { SemanticColumnType } from '../../data-validation/domain/cell-validation-issue.interface';
 import type { ColumnFormatMode } from '../../data-validation/domain/column-format-mode.interface';
-import { getColumnFormatOptions } from '../../data-validation/domain/deterministic-column-formatter.service';
+import {
+  formatCellForDisplay,
+  getColumnFormatOptions,
+} from '../../data-validation/domain/deterministic-column-formatter.service';
 import { formatSemanticLabel } from '../../data-validation/domain/validation-br.service';
 import { useExportStore } from '../../xls-export/store/use-export-store';
 import { useWorkspaceStore } from '../store/use-workspace-store';
@@ -84,17 +87,13 @@ function handleColumnTypeChange(columnId: string, event: Event): void {
 }
 
 /**
- * Aplica uma formatação determinística local escolhida no cabeçalho da coluna (mask, raw, redact, PT-BR).
+ * Altera o modo de exibição determinístico da coluna (mask, raw, redact, original) sem sobrescrever o valor interno.
  */
 function handleColumnFormatSelect(columnId: string, event: Event): void {
-  // Extrai o modo selecionado, aplica localmente e reseta o select para o rótulo neutro
+  // Aplica a projeção escolhida mantendo o valor interno imutável e reversível
   const target = event.target as HTMLSelectElement;
-  const chosenMode = target.value as ColumnFormatMode | '';
-  if (!chosenMode) {
-    return;
-  }
+  const chosenMode = target.value as ColumnFormatMode;
   workspaceStore.formatColumnDeterministically(columnId, chosenMode);
-  target.value = '';
 }
 
 /**
@@ -358,16 +357,15 @@ function handleOpenExport(): void {
                   <div
                     v-if="getColumnFormatOptions(column.semanticType).length > 0"
                     class="format-picker"
-                    title="Formatação determinística local (sem envio de dados à nuvem)"
+                    title="Modo de exibição e exportação (valor interno permanece imutável e reversível)"
                   >
                     <Wand2 :size="11" :stroke-width="1.75" class="format-icon" />
                     <select
-                      value=""
+                      :value="column.displayFormat ?? 'original'"
                       class="format-select"
-                      :aria-label="`Formatar coluna ${column.header}`"
+                      :aria-label="`Modo de exibição da coluna ${column.header}`"
                       @change="handleColumnFormatSelect(column.id, $event)"
                     >
-                      <option value="">Formatar...</option>
                       <option
                         v-for="opt in getColumnFormatOptions(column.semanticType)"
                         :key="opt.mode"
@@ -416,7 +414,15 @@ function handleOpenExport(): void {
                   @keydown.escape="cancelCellEdit"
                 />
                 <div v-else class="cell-content">
-                  <span class="cell-value">{{ row.cells[column.id] || '—' }}</span>
+                  <span class="cell-value">
+                    {{
+                      formatCellForDisplay(
+                        column.semanticType,
+                        column.displayFormat,
+                        row.cells[column.id] ?? '',
+                      ) || '—'
+                    }}
+                  </span>
                   <span
                     v-if="getCellIssue(row.id, column.id)"
                     class="cell-error-tag"
@@ -863,7 +869,7 @@ function handleOpenExport(): void {
 }
 
 .format-select {
-  width: 82px;
+  width: 96px;
   padding: 2px 3px 2px 18px;
   border-radius: 4px;
   border: 1px solid var(--border-subtle);

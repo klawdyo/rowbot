@@ -485,13 +485,14 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
 
     targetColumn.semanticType = nextType;
     targetColumn.confidence = nextType === 'generic' ? 0 : 1;
+    targetColumn.displayFormat = 'original';
     table.issues = auditTableColumns(table.columns, table.rows);
     syncDocumentSummaryCounts();
     persistActiveDocument();
   }
 
   /**
-   * Executa formatação determinística local sobre uma coluna (mask, raw, redact, PT-BR title case) e salva o estado.
+   * Altera o modo de exibição determinístico de uma coluna mantendo os valores internos imutáveis e salva o estado.
    */
   function formatColumnDeterministically(
     columnId: string,
@@ -502,11 +503,11 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
       return null;
     }
 
-    // Executa transformação 100% local via Value-Objects sem envio de dados à nuvem
+    // Atualiza apenas a projeção de exibição/exportação via Value-Objects preservando o valor interno
     const outcome = applyDeterministicFormatToColumn(table, columnId, mode);
     syncDocumentSummaryCounts();
     persistActiveDocument();
-    statusBanner.value = `Coluna "${outcome.columnHeader}" formatada localmente (${outcome.updatedRows} linha(s) ajustada(s)).`;
+    statusBanner.value = `Exibição da coluna "${outcome.columnHeader}" alterada para "${mode}" (${outcome.formattedRows} linha(s) válidas; valor interno preservado).`;
     return outcome;
   }
 

@@ -1,3 +1,4 @@
+import { formatCellForDisplay } from '../../data-validation/domain/deterministic-column-formatter.service';
 import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-table.interface';
 import type {
   IExportOptions,
@@ -18,6 +19,9 @@ export function buildWorksheetPayload(
     throw new Error('Selecione ao menos uma coluna para exportar a planilha .xlsx.');
   }
 
+  // Indexa colunas originais da tabela para aplicar o modo de exibição (mask/raw/redact) sem mutar dados internos
+  const tableColumnMap = new Map(table.columns.map((col) => [col.id, col]));
+
   // Seleciona as linhas respeitando o escopo configurado (todas ou apenas sem inconsistências)
   const issueRowIds = new Set(table.issues.map((issue) => issue.rowId));
   const selectedRows =
@@ -30,9 +34,17 @@ export function buildWorksheetPayload(
     .map((col, idx) => (col.semanticType === 'cpf' || col.semanticType === 'phone' ? idx : -1))
     .filter((idx) => idx !== -1);
 
-  // Projeta cada linha na ordem exata de colunas selecionadas
+  // Projeta cada linha na ordem exata de colunas aplicando a formatação de exibição ativa da coluna
   const matrixRows = selectedRows.map((row) =>
-    includedColumns.map((col) => row.cells[col.columnId] ?? ''),
+    includedColumns.map((col) => {
+      const sourceColumn = tableColumnMap.get(col.columnId);
+      const rawValue = row.cells[col.columnId] ?? '';
+      return formatCellForDisplay(
+        sourceColumn?.semanticType ?? col.semanticType,
+        sourceColumn?.displayFormat,
+        rawValue,
+      );
+    }),
   );
 
   return {

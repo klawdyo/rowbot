@@ -63,6 +63,11 @@ export function formatCellDeterministically(
   mode: ColumnFormatMode,
   rawValue: string,
 ): { formatted: string; changed: boolean; valid: boolean } {
+  // Modo original devolve o valor interno exatamente como armazenado
+  if (mode === 'original') {
+    return { formatted: rawValue, changed: false, valid: rawValue.trim().length > 0 };
+  }
+
   // Normaliza extremidades preservando vazio sem lançar exceção
   const trimmed = rawValue.trim();
   if (!trimmed) {
@@ -106,7 +111,7 @@ export function formatCellDeterministically(
     }
   }
 
-  // Usa o Value-Object Phone de validation-br/phone para mask(), mask com DDI, value (só dígitos) e redact()
+  // Usa o Value-Object Phone de validation-br/phone para mask(), mask com DDI, dígitos nacionais e redact()
   if (columnType === 'phone') {
     try {
       const phoneObject = new Phone(trimmed);
@@ -137,19 +142,38 @@ export function formatCellDeterministically(
 }
 
 /**
+ * Projeta o valor interno imutável de uma célula para exibição ou exportação conforme o displayFormat ativo da coluna.
+ */
+export function formatCellForDisplay(
+  columnType: SemanticColumnType,
+  displayFormat: ColumnFormatMode | undefined,
+  rawInternalValue: string,
+): string {
+  // Sem modo configurado ou em modo original, exibe o valor interno diretamente
+  if (!displayFormat || displayFormat === 'original') {
+    return rawInternalValue;
+  }
+
+  // Aplica a projeção não-destrutiva do Value-Object preservando o valor original caso seja inválido
+  return formatCellDeterministically(columnType, displayFormat, rawInternalValue).formatted;
+}
+
+/**
  * Lista os modos determinísticos de exibição/formatação disponíveis para um tipo semântico de coluna.
  */
 export function getColumnFormatOptions(columnType: SemanticColumnType): IColumnFormatOption[] {
-  // Retorna as opções nativas suportadas pelo Value-Object de cada tipo semântico
+  // Inclui sempre 'Original' como opção reversível junto aos modos nativos do Value-Object
   switch (columnType) {
     case 'cpf':
       return [
+        { mode: 'original', label: 'Original', example: 'Valor extraído' },
         { mode: 'mask', label: 'Com pontos e traço', example: '000.000.000-00' },
         { mode: 'raw', label: 'Apenas números', example: '00000000000' },
         { mode: 'redact', label: 'Ofuscado (LGPD)', example: '***.782.710-**' },
       ];
     case 'phone':
       return [
+        { mode: 'original', label: 'Original', example: 'Valor extraído' },
         { mode: 'mask', label: 'Nacional formatado', example: '(84) 99999-8888' },
         { mode: 'mask-country', label: 'Com DDI (+55)', example: '+55 (84) 99999-8888' },
         { mode: 'raw', label: 'Apenas números', example: '84999998888' },
@@ -157,12 +181,14 @@ export function getColumnFormatOptions(columnType: SemanticColumnType): IColumnF
       ];
     case 'email':
       return [
+        { mode: 'original', label: 'Original', example: 'Valor extraído' },
         { mode: 'normalize', label: 'Minúsculas limpas', example: 'nome@dominio.br' },
         { mode: 'redact', label: 'Ofuscado (LGPD)', example: 'no***e@dominio.br' },
       ];
     case 'name':
       return [
-        { mode: 'title-case-ptbr', label: 'Iniciais maiúsculas (PT-BR)', example: 'Maria da Silva' },
+        { mode: 'original', label: 'Original', example: 'Valor extraído' },
+        { mode: 'title-case-ptbr', label: 'Iniciais maiúsculas', example: 'Maria da Silva' },
       ];
     default:
       return [];
@@ -170,7 +196,7 @@ export function getColumnFormatOptions(columnType: SemanticColumnType): IColumnF
 }
 
 /**
- * Aplica uma formatação determinística local sobre todas as células válidas de uma coluna e reaudita a tabela.
+ * Define o modo de exibição determinístico de uma coluna mantendo 100% dos valores internos imutáveis e auditáveis.
  */
 export function applyDeterministicFormatToColumn(
   table: IExtractedTable,
@@ -183,34 +209,35 @@ export function applyDeterministicFormatToColumn(
     throw new Error(`Coluna não encontrada: ${columnId}`);
   }
 
-  let updatedRows = 0;
+  // Atualiza exclusivamente o modo de exibição/projeção da coluna (NUNCA sobrescreve row.cells)
+  column.displayFormat = mode;
+
+  let formattedRows = 0;
   let skippedInvalidRows = 0;
 
-  // Percorre todas as linhas aplicando o Value-Object determinístico apenas sobre valores válidos
+  // Simula a projeção sobre cada valor interno imutável apenas para reportar estatísticas precisas
   for (const row of table.rows) {
-    const current = row.cells[columnId] ?? '';
-    const outcome = formatCellDeterministically(column.semanticType, mode, current);
-    if (!outcome.valid) {
-      if (current.trim().length > 0) {
-        skippedInvalidRows += 1;
-      }
+    const internalValue = row.cells[columnId] ?? '';
+    if (!internalValue.trim()) {
       continue;
     }
 
-    if (outcome.changed) {
-      row.cells[columnId] = outcome.formatted;
-      updatedRows += 1;
+    const outcome = formatCellDeterministically(column.semanticType, mode, internalValue);
+    if (!outcome.valid) {
+      skippedInvalidRows += 1;
+    } else {
+      formattedRows += 1;
     }
   }
 
-  // Recalcula inconsistências após a transformação local
+  // Mantém a auditoria sempre baseada nos valores internos imutáveis da tabela
   table.issues = auditTableColumns(table.columns, table.rows);
 
   return {
     columnId: column.id,
     columnHeader: column.header,
     mode,
-    updatedRows,
+    formattedRows,
     skippedInvalidRows,
   };
 }
@@ -222,18 +249,15 @@ export function matchDeterministicLocalTool(
   prompt: string,
   table: IExtractedTable | null,
 ): IDeterministicLocalToolPlan | null {
-  // Sem tabela aberta não há coluna alvo para ferramenta local
   if (!table) {
     return null;
   }
 
-  // Normaliza o texto do pedido para análise de intenção determinística
   const normalized = prompt
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
 
-  // Se o usuário pediu explicitamente para corrigir erros/inconsistências quebradas, exige revisão/nuvem
   const asksToFixCorruptedValues =
     /(corrig|consert|arrum|resolver erro|inconsist|invalid|@@|\.\.)/.test(normalized);
   if (asksToFixCorruptedValues) {
@@ -242,98 +266,129 @@ export function matchDeterministicLocalTool(
 
   // Detecta comando determinístico para colunas de CPF
   if (normalized.includes('cpf') && table.columns.some((col) => col.semanticType === 'cpf')) {
+    if (/(original|desfazer|restaurar|reverter|sem formatacao)/.test(normalized)) {
+      return {
+        toolName: 'table.format_column(type="cpf", mode="original")',
+        targetType: 'cpf',
+        mode: 'original',
+        description: 'Restaura a exibição original dos CPFs (valor interno preservado).',
+      };
+    }
     if (/(ofusc|redact|ocult|lgpd|mascarar privac|escond)/.test(normalized)) {
       return {
-        toolName: 'format_cpf_column(mode="redact")',
+        toolName: 'table.format_column(type="cpf", mode="redact")',
         targetType: 'cpf',
         mode: 'redact',
-        description: 'Ofusca CPFs válidos no padrão LGPD (***.000.000-**) 100% localmente.',
+        description: 'Exibe CPFs válidos ofuscados no padrão LGPD (***.000.000-**) preservando o valor interno.',
       };
     }
     if (/(so numero|apenas numero|sem ponto|somente digito|puro|unmask|limpar mascara)/.test(normalized)) {
       return {
-        toolName: 'format_cpf_column(mode="raw")',
+        toolName: 'table.format_column(type="cpf", mode="raw")',
         targetType: 'cpf',
         mode: 'raw',
-        description: 'Remove pontuação deixando CPFs válidos apenas com 11 dígitos 100% localmente.',
+        description: 'Exibe CPFs válidos apenas com 11 dígitos preservando o valor interno.',
       };
     }
     if (/(format|padron|ponto|traco|mascara)/.test(normalized)) {
       return {
-        toolName: 'format_cpf_column(mode="mask")',
+        toolName: 'table.format_column(type="cpf", mode="mask")',
         targetType: 'cpf',
         mode: 'mask',
-        description: 'Aplica máscara 000.000.000-00 nos CPFs válidos 100% localmente.',
+        description: 'Exibe CPFs válidos com máscara 000.000.000-00 preservando o valor interno.',
       };
     }
   }
 
   // Detecta comando determinístico para colunas de Telefone
   if (/(telefone|celular|fone|whats)/.test(normalized) && table.columns.some((col) => col.semanticType === 'phone')) {
+    if (/(original|desfazer|restaurar|reverter)/.test(normalized)) {
+      return {
+        toolName: 'table.format_column(type="phone", mode="original")',
+        targetType: 'phone',
+        mode: 'original',
+        description: 'Restaura a exibição original dos telefones.',
+      };
+    }
     if (/(ofusc|redact|ocult|lgpd)/.test(normalized)) {
       return {
-        toolName: 'format_phone_column(mode="redact")',
+        toolName: 'table.format_column(type="phone", mode="redact")',
         targetType: 'phone',
         mode: 'redact',
-        description: 'Ofusca telefones válidos no padrão LGPD 100% localmente.',
+        description: 'Exibe telefones válidos ofuscados no padrão LGPD preservando o valor interno.',
       };
     }
     if (/(so numero|apenas numero|somente digito|puro|sem mascara)/.test(normalized)) {
       return {
-        toolName: 'format_phone_column(mode="raw")',
+        toolName: 'table.format_column(type="phone", mode="raw")',
         targetType: 'phone',
         mode: 'raw',
-        description: 'Mantém telefones válidos apenas com dígitos 100% localmente.',
+        description: 'Exibe telefones válidos apenas com dígitos preservando o valor interno.',
       };
     }
     if (/(ddi|\+55|internacional)/.test(normalized)) {
       return {
-        toolName: 'format_phone_column(mode="mask-country")',
+        toolName: 'table.format_column(type="phone", mode="mask-country")',
         targetType: 'phone',
         mode: 'mask-country',
-        description: 'Padroniza telefones válidos com DDI +55 100% localmente.',
+        description: 'Exibe telefones válidos com DDI +55 preservando o valor interno.',
       };
     }
     if (/(format|padron|mascara)/.test(normalized)) {
       return {
-        toolName: 'format_phone_column(mode="mask")',
+        toolName: 'table.format_column(type="phone", mode="mask")',
         targetType: 'phone',
         mode: 'mask',
-        description: 'Padroniza telefones válidos no formato nacional (DDD) 9XXXX-XXXX localmente.',
+        description: 'Exibe telefones válidos no formato nacional (DDD) 9XXXX-XXXX preservando o valor interno.',
       };
     }
   }
 
   // Detecta comando determinístico para colunas de E-mail
   if (/(email|e-mail)/.test(normalized) && table.columns.some((col) => col.semanticType === 'email')) {
+    if (/(original|desfazer|restaurar|reverter)/.test(normalized)) {
+      return {
+        toolName: 'table.format_column(type="email", mode="original")',
+        targetType: 'email',
+        mode: 'original',
+        description: 'Restaura a exibição original dos e-mails.',
+      };
+    }
     if (/(ofusc|redact|ocult|lgpd)/.test(normalized)) {
       return {
-        toolName: 'format_email_column(mode="redact")',
+        toolName: 'table.format_column(type="email", mode="redact")',
         targetType: 'email',
         mode: 'redact',
-        description: 'Ofusca a parte local de e-mails válidos no padrão LGPD localmente.',
+        description: 'Exibe e-mails válidos ofuscados no padrão LGPD preservando o valor interno.',
       };
     }
     if (/(minuscul|padron|normaliz|format|limp)/.test(normalized)) {
       return {
-        toolName: 'format_email_column(mode="normalize")',
+        toolName: 'table.format_column(type="email", mode="normalize")',
         targetType: 'email',
         mode: 'normalize',
-        description: 'Normaliza e-mails válidos para letras minúsculas 100% localmente.',
+        description: 'Exibe e-mails válidos normalizados em minúsculas preservando o valor interno.',
       };
     }
   }
 
   // Detecta comando determinístico para colunas de Nome próprio PT-BR
   if (/(nome|capitaliz|iniciais|maiuscul)/.test(normalized) && table.columns.some((col) => col.semanticType === 'name')) {
+    if (/(original|desfazer|restaurar|reverter)/.test(normalized)) {
+      return {
+        toolName: 'table.format_column(type="name", mode="original")',
+        targetType: 'name',
+        mode: 'original',
+        description: 'Restaura a exibição original dos nomes.',
+      };
+    }
     return {
-      toolName: 'format_name_column(mode="title-case-ptbr")',
+      toolName: 'table.format_column(type="name", mode="title-case-ptbr")',
       targetType: 'name',
       mode: 'title-case-ptbr',
-      description: 'Padroniza nomes com iniciais maiúsculas ignorando preposições (de, da, do, das, dos, e...) localmente.',
+      description: 'Exibe nomes padronizados com iniciais maiúsculas ignorando preposições PT-BR.',
     };
   }
 
-  // Retorna nulo quando a instrução não é determinística e precisa consultar o modelo (com consentimento)
   return null;
 }

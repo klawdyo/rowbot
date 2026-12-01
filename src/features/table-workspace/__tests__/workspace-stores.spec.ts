@@ -76,10 +76,18 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     await workspaceStore.openCachedDocument('cache-servidores-2026');
     const chatStore = useAgentChatStore();
 
-    // Nenhum agente selecionado inicialmente; ainda assim ferramenta determinística local executa sem nuvem
+    // Nenhum agente selecionado inicialmente; ainda assim ferramenta determinística local executa sem nuvem e sem mutar valor interno
     expect(chatStore.selectedAgent).toBeNull();
-    await chatStore.sendPrompt('Deixar CPFs apenas números', workspaceStore.activeTable);
-    expect(workspaceStore.activeTable?.rows[0].cells['col-cpf']).toBe('52998224725');
+    const originalCpf = workspaceStore.activeTable?.rows[0].cells['col-cpf'];
+    await chatStore.sendPrompt('Ofuscar CPFs no padrão LGPD', workspaceStore.activeTable);
+    expect(workspaceStore.activeTable?.rows[0].cells['col-cpf']).toBe(originalCpf);
+    expect(
+      workspaceStore.activeTable?.columns.find((col) => col.id === 'col-cpf')?.displayFormat,
+    ).toBe('redact');
+    // Validação continua intacta (apenas 1 CPF realmente inválido na tabela de exemplo)
+    expect(
+      workspaceStore.activeTable?.issues.filter((item) => item.columnId === 'col-cpf'),
+    ).toHaveLength(1);
     expect(chatStore.messages.at(-1)?.steps?.every((s) => s.scope === 'local')).toBe(true);
 
     // Seleciona um agente e pede correção de valores corrompidos -> deve exigir consentimento explícito

@@ -4,12 +4,12 @@ import {
   applyDeterministicFormatToColumn,
   formatBrazilianPersonName,
   formatCellDeterministically,
+  formatCellForDisplay,
   matchDeterministicLocalTool,
 } from '../domain/deterministic-column-formatter.service';
 
-describe('deterministic-column-formatter.service (validation-br VOs + PT-BR names)', () => {
+describe('deterministic-column-formatter.service (Immutable Internal Value + Display Projection)', () => {
   it('capitalizes Brazilian names keeping prepositions lowercase except when first word', () => {
-    // Valida regra PT-BR para de, da, do, das, dos, e
     expect(formatBrazilianPersonName('MARIA DA SILVA E SOUZA DOS SANTOS')).toBe(
       'Maria da Silva e Souza dos Santos',
     );
@@ -19,7 +19,6 @@ describe('deterministic-column-formatter.service (validation-br VOs + PT-BR name
   });
 
   it('formats CPF, Email and Phone deterministically using validation-br Value Objects (mask, raw, redact)', () => {
-    // Testa os 3 modos do Value-Object CPF
     expect(formatCellDeterministically('cpf', 'mask', '52998224725').formatted).toBe(
       '529.982.247-25',
     );
@@ -30,7 +29,6 @@ describe('deterministic-column-formatter.service (validation-br VOs + PT-BR name
       '***.982.247-**',
     );
 
-    // Testa normalização e ofuscação do Value-Object Email
     expect(formatCellDeterministically('email', 'normalize', 'ANA.SILVA@IFRN.EDU.BR').formatted).toBe(
       'ana.silva@ifrn.edu.br',
     );
@@ -38,7 +36,6 @@ describe('deterministic-column-formatter.service (validation-br VOs + PT-BR name
       '***',
     );
 
-    // Testa máscara, dígitos puros e ofuscação do Value-Object Phone
     expect(formatCellDeterministically('phone', 'raw', '(84) 99812-4410').formatted).toBe(
       '84998124410',
     );
@@ -47,8 +44,8 @@ describe('deterministic-column-formatter.service (validation-br VOs + PT-BR name
     );
   });
 
-  it('matches deterministic chat commands locally while escalating corrupted-data fixes to cloud consent', () => {
-    // Monta tabela de exemplo com colunas semânticas
+  it('keeps internal cell values immutable when switching between redact, mask, raw and original without breaking validation', () => {
+    // Monta tabela com 1 CPF válido e 1 CPF inválido para garantir que redact() nunca corrompa o dado interno
     const table: IExtractedTable = {
       id: 't1',
       name: 'Tabela 1',
@@ -81,21 +78,37 @@ describe('deterministic-column-formatter.service (validation-br VOs + PT-BR name
       issues: [],
     };
 
-    // Comandos de formatação devem ser resolvidos 100% localmente
+    // Comandos de formatação e restauração devem ser resolvidos 100% localmente
     expect(matchDeterministicLocalTool('Formatar os CPFs com pontos e traço', table)?.mode).toBe(
       'mask',
     );
+    expect(matchDeterministicLocalTool('Voltar CPFs ao original', table)?.mode).toBe('original');
     expect(matchDeterministicLocalTool('Padronizar nomes próprios', table)?.mode).toBe(
       'title-case-ptbr',
     );
-    // Pedidos para corrigir erros corrompidos retornam null para exigir consentimento de nuvem
     expect(matchDeterministicLocalTool('Corrigir e-mails inválidos com @@', table)).toBeNull();
 
-    // Executa formatação local em lote e garante que o CPF inválido não foi corrompido
-    const res = applyDeterministicFormatToColumn(table, 'c-cpf', 'mask');
-    expect(res.updatedRows).toBe(1);
-    expect(res.skippedInvalidRows).toBe(1);
-    expect(table.rows[0].cells['c-cpf']).toBe('529.982.247-25');
-    expect(table.rows[1].cells['c-cpf']).toBe('12345678900');
+    // Aplica redact() (LGPD) -> o valor interno DEVE permanecer '52998224725' e apenas o CPF realmente inválido continua como erro
+    const redactRes = applyDeterministicFormatToColumn(table, 'c-cpf', 'redact');
+    expect(redactRes.formattedRows).toBe(1);
+    expect(redactRes.skippedInvalidRows).toBe(1);
+    expect(table.rows[0].cells['c-cpf']).toBe('52998224725');
+    expect(table.columns[1].displayFormat).toBe('redact');
+    expect(formatCellForDisplay('cpf', table.columns[1].displayFormat, table.rows[0].cells['c-cpf'])).toBe(
+      '***.982.247-**',
+    );
+    // Garante que r1 (CPF válido) NÃO virou erro de validação após aplicar redact()
+    expect(table.issues.filter((issue) => issue.columnId === 'c-cpf')).toHaveLength(1);
+    expect(table.issues.find((issue) => issue.columnId === 'c-cpf')?.rowId).toBe('r2');
+
+    // Alterna de volta para mask() e depois original — 100% reversível sem perda de dados
+    applyDeterministicFormatToColumn(table, 'c-cpf', 'mask');
+    expect(formatCellForDisplay('cpf', table.columns[1].displayFormat, table.rows[0].cells['c-cpf'])).toBe(
+      '529.982.247-25',
+    );
+    applyDeterministicFormatToColumn(table, 'c-cpf', 'original');
+    expect(formatCellForDisplay('cpf', table.columns[1].displayFormat, table.rows[0].cells['c-cpf'])).toBe(
+      '52998224725',
+    );
   });
 });
