@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { reactive } from 'vue';
 import type { IExtractBridge } from '../../electron/preload/extract-bridge.interface';
 import type { ICachedDocument } from '../../features/cache-storage/domain/cache-entry.interface';
 import { ElectronIpcGatewayAdapter } from '../adapters/electron-ipc-gateway.adapter';
@@ -132,15 +133,23 @@ describe('ElectronIpcGatewayAdapter', () => {
     expect(loaded.summary.id).toBe('cache-1');
     expect(bridge.ingestPdfPath).toHaveBeenCalledWith('C:\\temp\\dados.pdf');
 
-    const exported = await adapter.exportSpreadsheet(mockDocument.tables[0], {
-      format: 'xlsx',
+    const reactiveTable = reactive(mockDocument.tables[0]);
+    const reactiveOptions = reactive({
+      format: 'xlsx' as const,
       includeHeader: true,
-      rowScope: 'all',
+      rowScope: 'all' as const,
       columns: [
-        { columnId: 'col-1', header: 'Nome', semanticType: 'generic', included: true },
+        { columnId: 'col-1', header: 'Nome', semanticType: 'generic' as const, included: true },
       ],
     });
+
+    const exported = await adapter.exportSpreadsheet(reactiveTable, reactiveOptions);
     expect(exported.filePath).toBe('C:\\temp\\dados.xlsx');
     expect(exported.exportedRows).toBe(1);
+
+    // Garante que nenhum Proxy reativo do Vue chegue ao ipcRenderer.invoke (evita erro "An object could not be cloned")
+    const [passedTable, passedOptions] = (bridge.exportTableToXlsx as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(() => structuredClone(passedTable)).not.toThrow();
+    expect(() => structuredClone(passedOptions)).not.toThrow();
   });
 });

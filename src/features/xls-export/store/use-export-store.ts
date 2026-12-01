@@ -149,7 +149,7 @@ export const useExportStore = defineStore('xls-export', () => {
       return;
     }
 
-    // Chama o adaptador de exportação com as opções atuais
+    // Chama o adaptador de exportação com as opções atuais e exibe erro caso a gravação falhe
     isExporting.value = true;
     try {
       const result = await getAppGateway().exportSpreadsheet(table, {
@@ -160,6 +160,9 @@ export const useExportStore = defineStore('xls-export', () => {
       });
       const headerLabel = includeHeader.value ? 'com cabeçalho' : 'sem cabeçalho';
       lastExportFeedback.value = `Planilha ${format.value.toUpperCase()} gerada (${result.exportedRows} linhas, ${selectedColumns.value.length} colunas, ${headerLabel}) em ${result.filePath}.`;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      lastExportFeedback.value = `Erro ao exportar planilha: ${message}`;
     } finally {
       isExporting.value = false;
     }

@@ -51,8 +51,9 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
    * Persiste imediatamente em ~/.extract/cache/<id>/working-state.json as alterações feitas na tabela.
    */
   public async saveWorkingState(document: ICachedDocument): Promise<void> {
-    // Envia o estado atualizado ao Main Process para gravação atômica em disco
-    await this.bridge.saveWorkingState(document);
+    // Envia o estado atualizado ao Main Process para gravação atômica em disco sem proxies reativos
+    const plainDocument = JSON.parse(JSON.stringify(document)) as ICachedDocument;
+    await this.bridge.saveWorkingState(plainDocument);
   }
 
   /**
@@ -103,8 +104,10 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
     table: IExtractedTable,
     options: IExportOptions,
   ): Promise<{ filePath: string; exportedRows: number }> {
-    // Delega gravação real ao adaptador ExcelJS no Main Process
-    const result = await this.bridge.exportTableToXlsx(table, options);
+    // Remove proxies reativos do Vue/Pinia para evitar erro de Structured Clone no ipcRenderer.invoke
+    const plainTable = JSON.parse(JSON.stringify(table)) as IExtractedTable;
+    const plainOptions = JSON.parse(JSON.stringify(options)) as IExportOptions;
+    const result = await this.bridge.exportTableToXlsx(plainTable, plainOptions);
     if (!result) {
       return {
         filePath: '(exportação cancelada pelo usuário)',
@@ -123,7 +126,11 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
     options: Pick<IExportOptions, 'includeHeader' | 'rowScope'>,
   ): Promise<{ filePath: string; exportedRows: number; sheetCount: number }> {
     const plainTables = JSON.parse(JSON.stringify(tables)) as IExtractedTable[];
-    const result = await this.bridge.exportAllTablesToXlsx(fileName, plainTables, options);
+    const plainOptions = JSON.parse(JSON.stringify(options)) as Pick<
+      IExportOptions,
+      'includeHeader' | 'rowScope'
+    >;
+    const result = await this.bridge.exportAllTablesToXlsx(fileName, plainTables, plainOptions);
     if (!result) {
       return {
         filePath: '(exportação cancelada pelo usuário)',
@@ -169,7 +176,7 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
     scope: PermissionGrantScope,
     projectId?: string,
   ): Promise<IPermissionSnapshot> {
-    return this.bridge.grantPermissions(permissionKeys, scope, projectId);
+    return this.bridge.grantPermissions([...permissionKeys], scope, projectId);
   }
 
   /**
