@@ -58,3 +58,4 @@ Nenhuma implementação pode violar as regras pétreas abaixo. Todos os detalhes
 | --- | --- |
 | [`PRODUCT.md`](./PRODUCT.md) | Verdade de produto do Extract (esquema Impeccable) |
 | [`.tasks/00-manifest.md`](./.tasks/00-manifest.md) | Manifesto de tarefas, andamento e grafo de dependências |
+| [`.memory/00-index.md`](./.memory/00-index.md) | Memória do projeto: status atual e ponto de retomada, decisões, changelog, dúvidas em aberto e notas de ambiente |

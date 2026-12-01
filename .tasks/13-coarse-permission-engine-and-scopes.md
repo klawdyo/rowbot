@@ -1,6 +1,6 @@
 # T13 — Motor de Permissões Cruas (Uma Vez / Projeto / Máquina)
 
-- **Status**: Pendente
+- **Status**: Parcial — motor e persistência entregues; cartão de aprovação não ligado ao fluxo
 - **Dependências**: `T11`, `T12`
 - **Especificações**: `.specs/07-antigravity-agent-chat.md`, `.specs/09-agent-tools-permissions-and-help.md`
 
@@ -8,11 +8,29 @@
 Implementar o motor de permissões por **chave crua de ferramenta ou comando base** (ignorando flags/argumentos — aprovar `ls` libera `ls`, `ls -l`, `ls "pasta"` sem reperguntar), com os 3 escopos explícitos (**Uma vez**, **Neste projeto**, **Na máquina**) + **Negar**, persistência em `~/.extract/permissions.json` e `project.json`, mantendo separação estrita do gate de envio de PII para nuvem.
 
 ## Plano TDD e Critérios de Aceite
-- [ ] Criar interfaces `permission-rule.interface.ts` e `permission-repository.port.interface.ts`.
-- [ ] Implementar `extractBasePermissionKey()` com testes TDD rigorosos:
+- [x] Criar interfaces `permission-rule.interface.ts` e `permission-repository.port.interface.ts`.
+- [x] Implementar `extractBasePermissionKey()` com testes TDD rigorosos:
   - Ferramentas nativas → chave igual ao `tool.id` (ex.: `fs.list_directory`).
   - Comandos shell → chave extraída apenas do comando base (`ls -la "dir"` → `shell:ls`).
   - Encadeamentos (`&&`, `||`, `;`, `|`, redirecionamentos) decompostos e verificados comando por comando para impedir bypass oculto.
-- [ ] Implementar persistência atômica para escopo `machine` (`~/.extract/permissions.json`) e escopo `project` (`~/.extract/projects/<id>/project.json`), além de revogação individual ou total.
+- [x] Implementar persistência atômica para escopo `machine` (`~/.extract/permissions.json`) e escopo `project` (`~/.extract/projects/<id>/project.json`), além de revogação individual ou total.
 - [ ] Construir cartão interativo de aprovação no `AgentChatPanel.vue` com as 4 ações (`Permitir uma vez`, `Permitir neste projeto`, `Permitir na máquina`, `Negar`) e validar com `/impeccable`.
-- [ ] Incrementar versão semântica em commit `feat(permissions): ...`.
+- [x] Incrementar versão semântica em commit `feat(permissions): ...`.
+
+
+## Status Consolidado (v0.20.1 — 2026-12-01)
+
+**Situação**: Parcial — motor e persistência entregues; cartão de aprovação não ligado ao fluxo
+
+**Commits**:
+- 2927eb3 (v0.16.0)
+
+**Entregue**:
+- `extractShellPermissionKeys`/`extractBasePermissionKeys`: `ls`, `ls -l`, `ls "x"` → `shell:ls`; encadeamentos (`&&`, `||`, `;`, `|`, `>`, `<`) exigem todas as chaves.
+- `PermissionPolicyService` com escopos `once` (volátil), `project` (`project.json`) e `machine` (`~/.extract/permissions.json`), grant/revoke/snapshot; IPC `list/grant/revoke`.
+- Cartão no chat (`Permitir uma vez` / `neste projeto` / `na máquina` / `Negar`) e store (`resolveToolPermission`).
+
+**Pendências e pontos de atenção**:
+- **Critério 4**: nada chama `pushToolPermissionPrompt` — o cartão nunca aparece até o loop de ferramentas (T12) existir; sem validação visual `/impeccable` do cartão.
+- **Segurança (alta prioridade)**: o extrator não trata substituição de comando (`$(...)`, crases, `%VAR%`, `$env:`) — `ls $(rm -rf x)` gera só `shell:ls`. Além disso aprovar `powershell`/`cmd`/`node` equivale a execução arbitrária. Tratar antes de ligar o `agy` às ferramentas.
+- Projetos legados sem `project.json` guardam permissão de projeto só em memória.

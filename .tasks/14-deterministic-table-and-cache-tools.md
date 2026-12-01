@@ -1,6 +1,6 @@
 # T14 — Ferramentas de Manipulação de Tabelas, Banco Local e Cache
 
-- **Status**: Pendente
+- **Status**: Parcial — 15 ferramentas implementadas e testadas; ainda não executam no Electron real
 - **Dependências**: `T06`, `T08`, `T12`, `T13`
 - **Especificações**: `.specs/04-column-detection-and-validation.md`, `.specs/05-cache-and-storage.md`, `.specs/06-xls-export.md`, `.specs/09-agent-tools-permissions-and-help.md`
 
@@ -13,6 +13,24 @@ Implementar via TDD o conjunto completo de ferramentas determinísticas locais (
 
 ## Plano TDD e Critérios de Aceite
 - [ ] Escrever testes unitários TDD para cada ferramenta garantindo imutabilidade segura, revalidação automática via `validation-br` e persistência imediata em `working-state.json`.
-- [ ] Garantir que `table.sort_rows` respeite collation PT-BR (`localeCompare('pt-BR', { numeric: true })`).
+- [x] Garantir que `table.sort_rows` respeite collation PT-BR (`localeCompare('pt-BR', { numeric: true })`).
 - [ ] Garantir que nenhuma ferramenta `local-only` envie linhas ou dados sensíveis para a nuvem do modelo.
-- [ ] Incrementar versão semântica em commit `feat(agent-tools): ...`.
+- [x] Incrementar versão semântica em commit `feat(agent-tools): ...`.
+
+
+## Status Consolidado (v0.20.1 — 2026-12-01)
+
+**Situação**: Parcial — 15 ferramentas implementadas e testadas; ainda não executam no Electron real
+
+**Commits**:
+- 170d487 (v0.17.0)
+
+**Entregue**:
+- `registerTableAndCacheTools`: `table.format_column`, `set_column_type`, `reorder_columns`, `sort_rows` (`localeCompare` pt-BR numérico), `filter_rows`, `search_cells`, `rename_column`, `update_cells`, `merge_compatible_tables`, `export_xlsx`; `project.list`, `project.create`, `cache.list_recent`, `cache.inspect_diagnostics`, `cache.reprocess_file`.
+- Teste de integração cobre formatação não destrutiva, ordenação, reordenação, busca, exportação `.xlsx` real e criar/listar projeto.
+
+**Pendências e pontos de atenção**:
+- **No `main.ts`** as dependências de tabela ativa são stubs (`getActiveTable: () => null`, `saveActiveTable` vazio): o estado vive no Pinia do renderer; é preciso executar as ferramentas de tabela no renderer ou sincronizar estado.
+- Critério 1: 1 teste para várias ferramentas; faltam testes por ferramenta (`filter_rows`, `rename_column`, `update_cells`, `merge_compatible_tables`, `set_column_type`, cache).
+- `project.open` não implementada.
+- Critério 3 (nenhuma ferramenta local envia dados à nuvem) vale por construção, sem teste.
