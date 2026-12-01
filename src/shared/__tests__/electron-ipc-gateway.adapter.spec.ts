@@ -49,6 +49,11 @@ describe('ElectronIpcGatewayAdapter', () => {
         filePath: 'C:\\temp\\dados.xlsx',
         exportedRows: 1,
       })),
+      exportAllTablesToXlsx: vi.fn(async () => ({
+        filePath: 'C:\\temp\\dados-todas.xlsx',
+        exportedRows: 1,
+        sheetCount: 1,
+      })),
     };
 
     const adapter = new ElectronIpcGatewayAdapter(bridge);

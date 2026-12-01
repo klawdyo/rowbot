@@ -29,6 +29,11 @@ export interface IExtractBridge {
     table: IExtractedTable,
     options: IExportOptions,
   ): Promise<{ filePath: string; exportedRows: number } | null>;
+  exportAllTablesToXlsx(
+    fileName: string,
+    tables: IExtractedTable[],
+    options: Pick<IExportOptions, 'includeHeader' | 'rowScope'>,
+  ): Promise<{ filePath: string; exportedRows: number; sheetCount: number } | null>;
 }
 
 declare global {

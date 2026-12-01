@@ -5,7 +5,6 @@ import {
   AlertCircle,
   Bot,
   CheckCircle2,
-  Download,
   FileText,
   Home,
   Layers,
@@ -25,12 +24,10 @@ import { useThemeStore } from '../features/theme-and-branding/store/use-theme-st
 import ExtractLogo from '../features/theme-and-branding/ui/ExtractLogo.vue';
 import LogoGalleryPanel from '../features/theme-and-branding/ui/LogoGalleryPanel.vue';
 import WelcomeView from '../features/welcome/ui/WelcomeView.vue';
-import { useExportStore } from '../features/xls-export/store/use-export-store';
 import ExportDrawer from '../features/xls-export/ui/ExportDrawer.vue';
 
 const workspaceStore = useWorkspaceStore();
 const themeStore = useThemeStore();
-const exportStore = useExportStore();
 const chatStore = useAgentChatStore();
 
 const globalDragCounter = ref<number>(0);
@@ -96,15 +93,6 @@ function handleProjectTabMiddleClick(entryId: string, event: MouseEvent): void {
   if (event.button === 1) {
     event.preventDefault();
     workspaceStore.closeProjectTab(entryId);
-  }
-}
-
-/**
- * Abre o drawer de exportação .xlsx quando existir uma tabela ativa no projeto em foco.
- */
-function handleOpenExportFromShell(): void {
-  if (workspaceStore.activeTable) {
-    exportStore.openDrawerForTable(workspaceStore.activeTable);
   }
 }
 
@@ -274,17 +262,6 @@ function handleToggleAppearancePanel(): void {
             "
           >
             <Layers :size="19" :stroke-width="1.75" />
-          </button>
-
-          <button
-            type="button"
-            class="activity-btn"
-            :disabled="!workspaceStore.activeTable"
-            title="Exportar Planilha (.xlsx)"
-            aria-label="Exportar Planilha"
-            @click="handleOpenExportFromShell"
-          >
-            <Download :size="19" :stroke-width="1.75" />
           </button>
         </div>
 
@@ -457,7 +434,7 @@ function handleToggleAppearancePanel(): void {
 }
 
 .brand-home-btn:hover {
-  background-color: var(--bg-surface);
+  background-color: var(--bg-hover-subtle);
 }
 
 .app-title {
@@ -575,7 +552,7 @@ function handleToggleAppearancePanel(): void {
 
 .new-project-tab-btn:hover,
 .new-project-tab-btn.is-active {
-  background-color: var(--bg-surface);
+  background-color: var(--bg-hover-subtle);
   border-color: var(--border-subtle);
   color: var(--text-primary);
 }
@@ -590,11 +567,12 @@ function handleToggleAppearancePanel(): void {
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .title-icon-btn:hover,
 .title-icon-btn.is-active {
-  background-color: var(--bg-surface);
+  background-color: var(--bg-hover-subtle);
   color: var(--text-primary);
 }
 
@@ -638,7 +616,7 @@ function handleToggleAppearancePanel(): void {
 
 .activity-btn:hover:not(:disabled) {
   color: var(--text-primary);
-  background-color: var(--bg-surface);
+  background-color: var(--bg-hover-subtle);
 }
 
 .activity-btn.is-active {

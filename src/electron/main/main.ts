@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme } from 'electron';
 import { HomeDirectoryCacheAdapter } from '../../features/cache-storage/adapters/home-directory-cache.adapter';
 import { PdfjsReaderAdapter } from '../../features/pdf-extraction/adapters/pdfjs-reader.adapter';
 import { ExtractPdfTablesUseCase } from '../../features/pdf-extraction/application/extract-pdf-tables.use-case';
@@ -55,6 +55,9 @@ function applyWindowChrome(
   theme: ThemeMode,
   palette: BrandAccentPalette,
 ): void {
+  // Sincroniza nativeTheme do Electron para o Windows desenhar hover claro sobre fundo escuro e escuro sobre fundo claro
+  nativeTheme.themeSource = theme;
+
   // Atualiza cores da barra de título integrada no Windows/Linux
   const chromeColors = resolveTitleBarChromeColors(theme);
   win.setBackgroundColor(chromeColors.color);
@@ -160,14 +163,46 @@ function registerExtractIpcHandlers(): void {
       return xlsxExportUseCase.exportSingleTableToFile(table, options, saveResult.filePath);
     },
   );
+
+  // Exporta todas as tabelas de um arquivo PDF em abas separadas dentro de um único .xlsx
+  ipcMain.handle(
+    'extract:export-all-xlsx',
+    async (
+      _event,
+      fileName: string,
+      tables: IExtractedTable[],
+      options: Pick<IExportOptions, 'includeHeader' | 'rowScope'>,
+    ) => {
+      const safeDefaultName = fileName
+        .replace(/\.pdf$/i, '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+
+      const saveResult = await dialog.showSaveDialog({
+        title: 'Salvar todas as tabelas em .xlsx',
+        defaultPath: `${safeDefaultName || 'todas-tabelas'}.xlsx`,
+        filters: [{ name: 'Planilha Excel (.xlsx)', extensions: ['xlsx'] }],
+      });
+
+      if (saveResult.canceled || !saveResult.filePath) {
+        return null;
+      }
+
+      return xlsxExportUseCase.exportAllTablesToFile(tables, saveResult.filePath, options);
+    },
+  );
 }
 
 /**
  * Cria a janela desktop principal do Extract com titleBarStyle hidden (sem menu File/Edit/View) e ícone próprio.
  */
 async function createMainWindow(): Promise<void> {
-  // Remove completamente o menu nativo padrão (File, Edit, View, Window)
+  // Remove completamente o menu nativo padrão (File, Edit, View, Window) e inicia em tema escuro nativo
   Menu.setApplicationMenu(null);
+  nativeTheme.themeSource = 'dark';
 
   const initialChrome = resolveTitleBarChromeColors('dark');
   const initialIcon = nativeImage.createFromPath(resolveWindowIconPath('cobalt', 'dark'));

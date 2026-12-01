@@ -48,8 +48,12 @@ async function handleConfirmExport(): Promise<void> {
     return;
   }
 
-  // Encaminha para a store de exportação
-  await exportStore.executeExport(workspaceStore.activeTable);
+  // Encaminha para a store de exportação informando todas as tabelas do arquivo atual para suporte a múltiplas abas
+  await exportStore.executeExport(
+    workspaceStore.activeTable,
+    workspaceStore.activeDocument?.tables,
+    workspaceStore.activeDocument?.summary.fileName,
+  );
 }
 </script>
 
@@ -78,6 +82,34 @@ async function handleConfirmExport(): Promise<void> {
       </header>
 
       <div class="drawer-body">
+        <!-- Escopo quando o arquivo PDF contém múltiplas tabelas -->
+        <section
+          v-if="workspaceStore.activeDocument && workspaceStore.activeDocument.tables.length > 1"
+          class="field-group"
+        >
+          <h3 class="field-heading">Escopo da exportação</h3>
+          <div class="scope-pair">
+            <button
+              type="button"
+              class="scope-btn"
+              :class="{ 'is-active': exportStore.exportScope === 'active-table' }"
+              @click="exportStore.exportScope = 'active-table'"
+            >
+              <strong>Apenas esta tabela</strong>
+              <span>Permite escolher e reordenar colunas</span>
+            </button>
+            <button
+              type="button"
+              class="scope-btn"
+              :class="{ 'is-active': exportStore.exportScope === 'all-tables' }"
+              @click="exportStore.exportScope = 'all-tables'"
+            >
+              <strong>Todas do arquivo ({{ workspaceStore.activeDocument.tables.length }} abas)</strong>
+              <span>Uma worksheet por tabela no .xlsx</span>
+            </button>
+          </div>
+        </section>
+
         <!-- Opção com ou sem cabeçalho + escopo de linhas -->
         <section class="field-group">
           <h3 class="field-heading">Estrutura da planilha</h3>
@@ -95,8 +127,8 @@ async function handleConfirmExport(): Promise<void> {
           </label>
         </section>
 
-        <!-- Seleção e reordenação de colunas -->
-        <section class="field-group">
+        <!-- Seleção e reordenação de colunas (modo tabela única) -->
+        <section v-if="exportStore.exportScope === 'active-table'" class="field-group">
           <div class="columns-header">
             <h3 class="field-heading">Colunas e Ordem ({{ exportStore.selectedColumns.length }}/{{ exportStore.columns.length }})</h3>
             <div class="preset-links">
@@ -202,7 +234,10 @@ async function handleConfirmExport(): Promise<void> {
 <style scoped>
 .drawer-backdrop {
   position: fixed;
-  inset: 0;
+  top: 40px;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 55;
   display: flex;
   justify-content: flex-end;
@@ -278,6 +313,44 @@ async function handleConfirmExport(): Promise<void> {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.scope-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.scope-btn {
+  padding: 9px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-editor);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.scope-btn:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.scope-btn strong {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.scope-btn span {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.scope-btn.is-active {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
 }
 
 .format-pair {

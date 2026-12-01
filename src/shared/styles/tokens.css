@@ -9,7 +9,8 @@
   --bg-sidebar: #181b20;
   --bg-editor: #1d2127;
   --bg-surface: #232830;
-  --bg-surface-hover: #2a303a;
+  --bg-surface-hover: #323a48;
+  --bg-hover-subtle: rgba(255, 255, 255, 0.09);
   --bg-input: #14171c;
   --bg-table-header: #191d23;
   --bg-table-row-alt: #1f242b;
@@ -54,7 +55,8 @@
   --bg-sidebar: #f5f7fa;
   --bg-editor: #ffffff;
   --bg-surface: #f7f9fb;
-  --bg-surface-hover: #eaeff5;
+  --bg-surface-hover: #e2e8f0;
+  --bg-hover-subtle: rgba(15, 23, 42, 0.07);
   --bg-input: #ffffff;
   --bg-table-header: #f3f6fa;
   --bg-table-row-alt: #fafbfd;

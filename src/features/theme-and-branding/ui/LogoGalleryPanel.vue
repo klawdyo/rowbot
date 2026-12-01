@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Moon, Sun, X } from '@lucide/vue';
+import { Check, X } from '@lucide/vue';
 import type {
   BrandAccentPalette,
   ThemeMode,
@@ -10,21 +10,24 @@ import ExtractLogo from './ExtractLogo.vue';
 const themeStore = useThemeStore();
 
 /**
- * Alterna imediatamente o tema visual entre Claro e Escuro sincronizando o chrome da janela Electron.
+ * Aplica em 1 único clique a combinação exata de paleta monocromática e modo (escuro ou claro).
  */
-function handleSelectTheme(mode: ThemeMode): void {
+function handlePickVariant(paletteId: BrandAccentPalette, mode: ThemeMode): void {
+  // Atualiza simultaneamente a paleta de acento/logo e o tema claro/escuro na store
+  themeStore.setAccentPalette(paletteId);
   themeStore.setThemeMode(mode);
 }
 
 /**
- * Seleciona a paleta monocromática clicada e atualiza toda a interface e o ícone do aplicativo em tempo real.
+ * Verifica se uma combinação específica de paleta e modo está atualmente ativa.
  */
-function handleSelectPalette(paletteId: BrandAccentPalette): void {
-  themeStore.setAccentPalette(paletteId);
+function isVariantActive(paletteId: BrandAccentPalette, mode: ThemeMode): boolean {
+  // Compara os dois atributos ativos na store Pinia
+  return themeStore.accentPalette === paletteId && themeStore.themeMode === mode;
 }
 
 /**
- * Fecha o painel unificado de tema e opções da logo.
+ * Fecha o painel lateral de escolha de tema e cor da logo.
  */
 function handleCloseGallery(): void {
   themeStore.setLogoGalleryOpen(false);
@@ -42,9 +45,9 @@ function handleCloseGallery(): void {
     <div class="gallery-drawer">
       <header class="gallery-header">
         <div>
-          <h2 class="gallery-title">Tema e Aparência</h2>
+          <h2 class="gallery-title">Tema e Logo</h2>
           <p class="gallery-subtitle">
-            Escolha entre tema claro ou escuro e selecione a cor monocromática da logo do Extract.
+            Clique diretamente na versão escura ou clara da cor desejada para aplicar na hora.
           </p>
         </div>
         <button
@@ -58,95 +61,66 @@ function handleCloseGallery(): void {
       </header>
 
       <div class="gallery-list">
-        <!-- Seletor direto de Tema Claro / Escuro em 1 clique -->
-        <section class="theme-mode-section" aria-label="Modo de tema da interface">
-          <h3 class="section-label">Modo de Tema</h3>
-          <div class="theme-mode-grid">
-            <button
-              type="button"
-              class="theme-option-btn"
-              :class="{ 'is-active': themeStore.themeMode === 'dark' }"
-              @click="handleSelectTheme('dark')"
-            >
-              <Moon :size="15" :stroke-width="1.75" />
-              <div class="theme-option-text">
-                <strong>Escuro</strong>
-                <span>Fundo grafite estilo VS Code</span>
-              </div>
-              <Check v-if="themeStore.themeMode === 'dark'" :size="14" :stroke-width="2" />
-            </button>
-
-            <button
-              type="button"
-              class="theme-option-btn"
-              :class="{ 'is-active': themeStore.themeMode === 'light' }"
-              @click="handleSelectTheme('light')"
-            >
-              <Sun :size="15" :stroke-width="1.75" />
-              <div class="theme-option-text">
-                <strong>Claro</strong>
-                <span>Superfície limpa de alto contraste</span>
-              </div>
-              <Check v-if="themeStore.themeMode === 'light'" :size="14" :stroke-width="2" />
-            </button>
-          </div>
-        </section>
-
-        <!-- Opções de cor monocromática da logo com prévia em fundo escuro e claro -->
-        <h3 class="section-label">Cor Monocromática e Logo</h3>
         <section
           v-for="option in themeStore.paletteOptions"
           :key="option.id"
           class="palette-row"
-          :class="{ 'is-selected': themeStore.accentPalette === option.id }"
         >
-          <div class="palette-row-header">
-            <div class="palette-meta">
-              <span
-                class="palette-dot"
-                :style="{
-                  backgroundColor:
-                    themeStore.themeMode === 'dark' ? option.darkSwatch : option.lightSwatch,
-                }"
-              />
-              <div>
-                <h4 class="palette-name">{{ option.label }}</h4>
-                <p class="palette-desc">{{ option.description }}</p>
-              </div>
+          <div class="palette-meta">
+            <span
+              class="palette-dot"
+              :style="{
+                backgroundColor:
+                  themeStore.themeMode === 'dark' ? option.darkSwatch : option.lightSwatch,
+              }"
+            />
+            <div>
+              <h3 class="palette-name">{{ option.label }}</h3>
+              <p class="palette-desc">{{ option.description }}</p>
             </div>
-            <button
-              type="button"
-              class="select-btn"
-              :class="{ 'is-active': themeStore.accentPalette === option.id }"
-              @click="handleSelectPalette(option.id)"
-            >
-              <Check
-                v-if="themeStore.accentPalette === option.id"
-                :size="14"
-                :stroke-width="2"
-              />
-              <span>{{ themeStore.accentPalette === option.id ? 'Aplicada' : 'Aplicar' }}</span>
-            </button>
           </div>
 
+          <!-- Cartões diretamente clicáveis: 1 clique aplica tema (escuro/claro) + cor da logo -->
           <div class="surface-pair">
-            <div class="preview-surface preview-dark">
-              <span class="surface-caption">Fundo escuro</span>
+            <button
+              type="button"
+              class="preview-surface preview-dark"
+              :class="{ 'is-active': isVariantActive(option.id, 'dark') }"
+              :aria-pressed="isVariantActive(option.id, 'dark')"
+              @click="handlePickVariant(option.id, 'dark')"
+            >
+              <div class="surface-top">
+                <span class="surface-caption">Escuro</span>
+                <span v-if="isVariantActive(option.id, 'dark')" class="active-check">
+                  <Check :size="12" :stroke-width="2.5" />
+                </span>
+              </div>
               <div class="icon-scale-strip">
-                <ExtractLogo :palette="option.id" theme="dark" :size="36" />
-                <ExtractLogo :palette="option.id" theme="dark" :size="22" />
+                <ExtractLogo :palette="option.id" theme="dark" :size="40" />
+                <ExtractLogo :palette="option.id" theme="dark" :size="24" />
                 <ExtractLogo :palette="option.id" theme="dark" :size="16" />
               </div>
-            </div>
+            </button>
 
-            <div class="preview-surface preview-light">
-              <span class="surface-caption">Fundo claro</span>
+            <button
+              type="button"
+              class="preview-surface preview-light"
+              :class="{ 'is-active': isVariantActive(option.id, 'light') }"
+              :aria-pressed="isVariantActive(option.id, 'light')"
+              @click="handlePickVariant(option.id, 'light')"
+            >
+              <div class="surface-top">
+                <span class="surface-caption">Claro</span>
+                <span v-if="isVariantActive(option.id, 'light')" class="active-check">
+                  <Check :size="12" :stroke-width="2.5" />
+                </span>
+              </div>
               <div class="icon-scale-strip">
-                <ExtractLogo :palette="option.id" theme="light" :size="36" />
-                <ExtractLogo :palette="option.id" theme="light" :size="22" />
+                <ExtractLogo :palette="option.id" theme="light" :size="40" />
+                <ExtractLogo :palette="option.id" theme="light" :size="24" />
                 <ExtractLogo :palette="option.id" theme="light" :size="16" />
               </div>
-            </div>
+            </button>
           </div>
         </section>
       </div>
@@ -155,9 +129,13 @@ function handleCloseGallery(): void {
 </template>
 
 <style scoped>
+/* Começa abaixo da Title Bar de 40px para nunca colidir com os controles nativos Minimizar/Maximizar/Fechar */
 .gallery-backdrop {
   position: fixed;
-  inset: 0;
+  top: 40px;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 60;
   display: flex;
   justify-content: flex-end;
@@ -165,7 +143,7 @@ function handleCloseGallery(): void {
 }
 
 .gallery-drawer {
-  width: 500px;
+  width: 470px;
   max-width: 94vw;
   height: 100%;
   display: flex;
@@ -207,6 +185,7 @@ function handleCloseGallery(): void {
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .icon-btn:hover {
@@ -220,86 +199,17 @@ function handleCloseGallery(): void {
   padding: 14px 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.theme-mode-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.section-label {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.theme-mode-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.theme-option-btn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-editor);
-  color: var(--text-primary);
-  text-align: left;
-}
-
-.theme-option-btn:hover {
-  background-color: var(--bg-surface-hover);
-}
-
-.theme-option-btn.is-active {
-  border-color: var(--accent-primary);
-  background-color: var(--accent-soft);
-}
-
-.theme-option-text {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.theme-option-text strong {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.theme-option-text span {
-  font-size: 11px;
-  color: var(--text-secondary);
+  gap: 12px;
 }
 
 .palette-row {
-  padding: 10px 12px;
+  padding: 11px 13px;
   border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-editor);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.palette-row.is-selected {
-  border-color: var(--accent-primary);
-}
-
-.palette-row-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 9px;
 }
 
 .palette-meta {
@@ -317,7 +227,7 @@ function handleCloseGallery(): void {
 
 .palette-name {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -328,65 +238,75 @@ function handleCloseGallery(): void {
   color: var(--text-secondary);
 }
 
-.select-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 5px;
-  border: 1px solid var(--border-strong);
-  background-color: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.select-btn:hover {
-  background-color: var(--bg-surface-hover);
-}
-
-.select-btn.is-active {
-  background-color: var(--accent-button-bg);
-  border-color: var(--accent-button-bg);
-  color: var(--text-on-accent);
-}
-
 .surface-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 9px;
 }
 
 .preview-surface {
-  padding: 8px 10px;
-  border-radius: 5px;
+  padding: 10px 12px;
+  border-radius: 6px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 8px;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
 }
 
 .preview-dark {
   background-color: #16191e;
-  border: 1px solid #2a303b;
-  color: #a4aebd;
+  border: 1px solid #2e3542;
+  color: #c2cbd8;
+}
+
+.preview-dark:hover {
+  background-color: #1f252e;
+  border-color: #5c687e;
 }
 
 .preview-light {
   background-color: #ffffff;
-  border: 1px solid #dce2ea;
-  color: #4a5568;
+  border: 1px solid #cfd7e2;
+  color: #3a4556;
+}
+
+.preview-light:hover {
+  background-color: #f4f7fb;
+  border-color: #8b9bb3;
+}
+
+.preview-surface.is-active {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+
+.surface-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
 }
 
 .surface-caption {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.active-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--accent-button-bg);
+  color: var(--text-on-accent);
 }
 
 .icon-scale-strip {
   display: flex;
   align-items: flex-end;
-  gap: 10px;
+  gap: 12px;
 }
 </style>

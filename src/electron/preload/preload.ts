@@ -38,6 +38,9 @@ function exposeExtractBridge(): void {
     exportTableToXlsx(table: IExtractedTable, options: IExportOptions) {
       return ipcRenderer.invoke('extract:export-xlsx', table, options);
     },
+    exportAllTablesToXlsx(fileName, tables, options) {
+      return ipcRenderer.invoke('extract:export-all-xlsx', fileName, tables, options);
+    },
   };
 
   // Publica a API isolada no escopo global do renderer

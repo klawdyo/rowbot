@@ -91,6 +91,26 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
+   * Exporta todas as tabelas de um arquivo PDF em abas separadas dentro de um único .xlsx.
+   */
+  public async exportAllTablesSpreadsheet(
+    fileName: string,
+    tables: IExtractedTable[],
+    options: Pick<IExportOptions, 'includeHeader' | 'rowScope'>,
+  ): Promise<{ filePath: string; exportedRows: number; sheetCount: number }> {
+    const plainTables = JSON.parse(JSON.stringify(tables)) as IExtractedTable[];
+    const result = await this.bridge.exportAllTablesToXlsx(fileName, plainTables, options);
+    if (!result) {
+      return {
+        filePath: '(exportação cancelada pelo usuário)',
+        exportedRows: 0,
+        sheetCount: 0,
+      };
+    }
+    return result;
+  }
+
+  /**
    * Placeholder provisório enquanto a tarefa T09 (bridge CLI agy) é conectada na etapa seguinte.
    */
   public async discoverInstalledAgents(): Promise<IAgentDescriptor[]> {

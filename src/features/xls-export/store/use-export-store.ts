@@ -15,6 +15,7 @@ export const useExportStore = defineStore('xls-export', () => {
   // Estado de abertura e configuração da exportação (.xlsx OpenXML)
   const isOpen = ref<boolean>(false);
   const format = ref<SpreadsheetExportFormat>('xlsx');
+  const exportScope = ref<'active-table' | 'all-tables'>('active-table');
   const includeHeader = ref<boolean>(true);
   const rowScope = ref<ExportRowScope>('all');
   const columns = ref<IExportColumnConfig[]>([]);
@@ -116,10 +117,33 @@ export const useExportStore = defineStore('xls-export', () => {
   }
 
   /**
-   * Executa a exportação da planilha pela porta IAppGatewayPort e registra o feedback ao usuário.
+   * Executa a exportação de uma única tabela ou de todas as tabelas do arquivo em abas .xlsx.
    */
-  async function executeExport(table: IExtractedTable): Promise<void> {
-    // Impede exportação sem colunas selecionadas
+  async function executeExport(
+    table: IExtractedTable,
+    allTablesInFile?: IExtractedTable[],
+    sourceFileName?: string,
+  ): Promise<void> {
+    if (exportScope.value === 'all-tables' && allTablesInFile && allTablesInFile.length > 0) {
+      isExporting.value = true;
+      try {
+        const result = await getAppGateway().exportAllTablesSpreadsheet(
+          sourceFileName || table.name,
+          allTablesInFile,
+          {
+            includeHeader: includeHeader.value,
+            rowScope: rowScope.value,
+          },
+        );
+        const headerLabel = includeHeader.value ? 'com cabeçalho' : 'sem cabeçalho';
+        lastExportFeedback.value = `Planilha XLSX gerada com ${result.sheetCount} aba(s) (${result.exportedRows} linhas, ${headerLabel}) em ${result.filePath}.`;
+      } finally {
+        isExporting.value = false;
+      }
+      return;
+    }
+
+    // Impede exportação sem colunas selecionadas no modo tabela única
     if (selectedColumns.value.length === 0) {
       lastExportFeedback.value = 'Selecione pelo menos uma coluna antes de exportar.';
       return;
@@ -144,6 +168,7 @@ export const useExportStore = defineStore('xls-export', () => {
   return {
     isOpen,
     format,
+    exportScope,
     includeHeader,
     rowScope,
     columns,

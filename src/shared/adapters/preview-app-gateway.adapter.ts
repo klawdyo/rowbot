@@ -423,6 +423,31 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
+   * Simula a exportação de todas as tabelas de um arquivo PDF em múltiplas abas .xlsx.
+   */
+  public async exportAllTablesSpreadsheet(
+    fileName: string,
+    tables: IExtractedTable[],
+    options: Pick<IExportOptions, 'includeHeader' | 'rowScope'>,
+  ): Promise<{ filePath: string; exportedRows: number; sheetCount: number }> {
+    const exportedRows = tables.reduce((acc, tbl) => {
+      const issueIds = new Set(tbl.issues.map((i) => i.rowId));
+      return (
+        acc +
+        (options.rowScope === 'valid-only'
+          ? tbl.rows.filter((r) => !issueIds.has(r.id)).length
+          : tbl.rows.length)
+      );
+    }, 0);
+    const safeName = fileName.replace(/\.pdf$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return {
+      filePath: `~/.extract/exports/${safeName}.xlsx`,
+      exportedRows,
+      sheetCount: tables.length,
+    };
+  }
+
+  /**
    * Retorna agentes e modelos compatíveis com o ambiente real verificado na máquina (agy agents / agy models).
    */
   public async discoverInstalledAgents(): Promise<IAgentDescriptor[]> {

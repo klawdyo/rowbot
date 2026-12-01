@@ -25,6 +25,11 @@ export interface IAppGatewayPort {
     table: IExtractedTable,
     options: IExportOptions,
   ): Promise<{ filePath: string; exportedRows: number }>;
+  exportAllTablesSpreadsheet(
+    fileName: string,
+    tables: IExtractedTable[],
+    options: Pick<IExportOptions, 'includeHeader' | 'rowScope'>,
+  ): Promise<{ filePath: string; exportedRows: number; sheetCount: number }>;
   discoverInstalledAgents(): Promise<IAgentDescriptor[]>;
   runAgentTableCommand(
     agent: IAgentDescriptor,
