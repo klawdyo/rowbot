@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-table.interface';
+import { useWorkspaceStore } from '../../table-workspace/store/use-workspace-store';
 import type {
   ExportRowScope,
   IExportColumnConfig,
@@ -14,6 +15,8 @@ import { getAppGateway } from '../../../shared/adapters/app-gateway.registry';
 export const useExportStore = defineStore('xls-export', () => {
   // Estado de abertura e configuração da exportação (.xlsx OpenXML)
   const isOpen = ref<boolean>(false);
+  const activeTableId = ref<string | null>(null);
+  const isRestoringPreferences = ref<boolean>(false);
   const format = ref<SpreadsheetExportFormat>('xlsx');
   const exportScope = ref<'active-table' | 'all-tables'>('active-table');
   const includeHeader = ref<boolean>(true);
@@ -22,6 +25,33 @@ export const useExportStore = defineStore('xls-export', () => {
   const isExporting = ref<boolean>(false);
   const lastExportFeedback = ref<string | null>(null);
 
+  /**
+   * Persiste imediatamente as preferências atuais na tabela ativa e no working-state.json.
+   */
+  function persistCurrentPreferences(): void {
+    if (isRestoringPreferences.value || !activeTableId.value) {
+      return;
+    }
+    const workspaceStore = useWorkspaceStore();
+    workspaceStore.saveTableExportPreferences(activeTableId.value, {
+      includeHeader: includeHeader.value,
+      rowScope: rowScope.value,
+      columns: columns.value.map((col) => ({
+        columnId: col.columnId,
+        included: col.included,
+      })),
+    });
+  }
+
+  // Persiste automaticamente (síncrono) quando o usuário alternar cabeçalho ou filtro de linhas
+  watch(
+    [includeHeader, rowScope],
+    () => {
+      persistCurrentPreferences();
+    },
+    { flush: 'sync' },
+  );
+
   // Lista apenas das colunas selecionadas na ordem exata de saída
   const selectedColumns = computed(() => {
     // Filtra colunas marcadas preservando o índice de reordenação
@@ -29,18 +59,61 @@ export const useExportStore = defineStore('xls-export', () => {
   });
 
   /**
-   * Abre o drawer de exportação sincronizando as colunas disponíveis da tabela ativa.
+   * Abre o drawer de exportação restaurando preferências salvas da tabela (ou padrões quando ausentes).
    */
   function openDrawerForTable(table: IExtractedTable): void {
-    // Inicializa a lista de configuração a partir das colunas da tabela atual
-    columns.value = table.columns.map((col) => ({
-      columnId: col.id,
-      header: col.header,
-      semanticType: col.semanticType,
-      included: true,
-    }));
+    isRestoringPreferences.value = true;
+    activeTableId.value = table.id;
+
+    const saved = table.exportPreferences;
+    if (saved) {
+      includeHeader.value = saved.includeHeader;
+      rowScope.value = saved.rowScope;
+
+      // Reconcilia colunas salvas com as colunas atuais da tabela (preservando ordem e novos campos)
+      const byId = new Map(table.columns.map((c) => [c.id, c]));
+      const reconciled: IExportColumnConfig[] = [];
+      const seenIds = new Set<string>();
+
+      for (const savedCol of saved.columns) {
+        const current = byId.get(savedCol.columnId);
+        if (current && !seenIds.has(current.id)) {
+          reconciled.push({
+            columnId: current.id,
+            header: current.header,
+            semanticType: current.semanticType,
+            included: savedCol.included,
+          });
+          seenIds.add(current.id);
+        }
+      }
+
+      for (const col of table.columns) {
+        if (!seenIds.has(col.id)) {
+          reconciled.push({
+            columnId: col.id,
+            header: col.header,
+            semanticType: col.semanticType,
+            included: true,
+          });
+        }
+      }
+
+      columns.value = reconciled;
+    } else {
+      includeHeader.value = true;
+      rowScope.value = 'all';
+      columns.value = table.columns.map((col) => ({
+        columnId: col.id,
+        header: col.header,
+        semanticType: col.semanticType,
+        included: true,
+      }));
+    }
+
     lastExportFeedback.value = null;
     isOpen.value = true;
+    isRestoringPreferences.value = false;
   }
 
   /**
@@ -59,6 +132,7 @@ export const useExportStore = defineStore('xls-export', () => {
     const target = columns.value.find((col) => col.columnId === columnId);
     if (target) {
       target.included = !target.included;
+      persistCurrentPreferences();
     }
   }
 
@@ -75,6 +149,7 @@ export const useExportStore = defineStore('xls-export', () => {
             col.semanticType === 'cpf' ||
             col.semanticType === 'phone';
     }
+    persistCurrentPreferences();
   }
 
   /**
@@ -92,6 +167,7 @@ export const useExportStore = defineStore('xls-export', () => {
     const [moved] = nextOrder.splice(index, 1);
     nextOrder.splice(targetIndex, 0, moved);
     columns.value = nextOrder;
+    persistCurrentPreferences();
   }
 
   /**
@@ -114,6 +190,7 @@ export const useExportStore = defineStore('xls-export', () => {
     const [moved] = nextOrder.splice(fromIndex, 1);
     nextOrder.splice(toIndex, 0, moved);
     columns.value = nextOrder;
+    persistCurrentPreferences();
   }
 
   /**

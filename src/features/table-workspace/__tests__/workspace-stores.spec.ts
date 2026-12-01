@@ -138,4 +138,29 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     expect(workspaceStore.activeProjectFiles.length).toBeGreaterThanOrEqual(1);
     expect(workspaceStore.activeView).toBe('table');
   });
+
+  it('persists export preferences (columns, order, header, rowScope) per table across reopen (T21)', async () => {
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    const exportStore = useExportStore();
+
+    // Configura preferências personalizadas para a tabela ativa
+    exportStore.openDrawerForTable(workspaceStore.activeTable!);
+    const firstColId = exportStore.columns[0].columnId;
+    exportStore.moveColumnByOffset(0, 1);
+    exportStore.toggleColumnIncluded(firstColId);
+    exportStore.includeHeader = false;
+    exportStore.rowScope = 'valid-only';
+    exportStore.closeDrawer();
+
+    // Fecha o projeto e reabre do cache para confirmar persistência em working-state.json
+    workspaceStore.closeProjectTab('cache-servidores-2026');
+    await workspaceStore.openCachedDocument('cache-servidores-2026');
+
+    exportStore.openDrawerForTable(workspaceStore.activeTable!);
+    expect(exportStore.includeHeader).toBe(false);
+    expect(exportStore.rowScope).toBe('valid-only');
+    expect(exportStore.columns[1].columnId).toBe(firstColId);
+    expect(exportStore.columns[1].included).toBe(false);
+  });
 });

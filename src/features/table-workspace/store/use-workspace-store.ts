@@ -12,7 +12,10 @@ import type {
   ICacheEntrySummary,
   ICachedDocument,
 } from '../../cache-storage/domain/cache-entry.interface';
-import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-table.interface';
+import type {
+  IExtractedTable,
+  ITableExportPreferences,
+} from '../../pdf-extraction/domain/extracted-table.interface';
 import type { IExtractProjectSummary } from '../../projects/domain/extract-project.interface';
 import { getAppGateway } from '../../../shared/adapters/app-gateway.registry';
 
@@ -749,6 +752,32 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
+   * Atualiza as preferências de exportação (.xlsx) de uma tabela e persiste imediatamente no cache local.
+   */
+  function saveTableExportPreferences(
+    tableId: string,
+    preferences: ITableExportPreferences,
+  ): void {
+    const doc = activeDocument.value;
+    if (!doc) {
+      return;
+    }
+    const target = doc.tables.find((tbl) => tbl.id === tableId);
+    if (!target) {
+      return;
+    }
+    target.exportPreferences = {
+      includeHeader: preferences.includeHeader,
+      rowScope: preferences.rowScope,
+      columns: preferences.columns.map((c) => ({
+        columnId: c.columnId,
+        included: c.included,
+      })),
+    };
+    persistActiveDocument();
+  }
+
+  /**
    * Alterna a visibilidade da barra lateral Explorer.
    */
   function toggleSidebar(): void {
@@ -797,6 +826,7 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     applyAgentCellUpdates,
     setColumnSemanticType,
     formatColumnDeterministically,
+    saveTableExportPreferences,
     toggleSidebar,
   };
 });

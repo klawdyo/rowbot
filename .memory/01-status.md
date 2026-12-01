@@ -1,4 +1,4 @@
-# Status Atual — Extract (`v0.26.0`, 2026-12-01)
+# Status Atual — Extract (`v0.29.0`, 2026-12-01)
 
 ## Resumo em uma frase
 
@@ -7,7 +7,7 @@ O fluxo **arrastar PDF → tabelas extraídas e auditadas → `.xlsx`** funciona
 ## Verificação automatizada (última execução)
 
 - `npm run typecheck` (`vue-tsc --noEmit`): sem erros.
-- `npm test`: **43 testes em 18 arquivos** passando.
+- `npm test`: **46 testes em 18 arquivos** passando.
 - `npm run build:all`: renderer (`dist/`) e Electron (`dist-electron/main.mjs`, `preload.cjs`) compilam.
 - `impeccable detect`: 0 achados bloqueantes.
 - Não verificado: execução do app **Electron real** após T11–T17 (a inspeção visual foi feita no preview web com `PreviewAppGatewayAdapter`); handlers IPC novos não têm teste.

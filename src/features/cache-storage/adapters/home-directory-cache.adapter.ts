@@ -182,9 +182,9 @@ export class HomeDirectoryCacheAdapter implements ICacheRepositoryPort {
       return;
     }
 
-    // Remove o diretório da entrada no cache e atualiza atomicamente index.json
+    // Remove o diretório da entrada no cache com retries para estabilidade no Windows e atualiza index.json
     const entryDir = path.join(this.rootDir, 'cache', safeId);
-    await rm(entryDir, { recursive: true, force: true });
+    await rm(entryDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 
     const existing = await this.listRecentEntries();
     const filtered = existing.filter((item) => item.id !== safeId);

@@ -33,6 +33,23 @@ export interface IPageRange {
 }
 
 /**
+ * Representa a preferência salva de inclusão e ordem de uma coluna na exportação .xlsx.
+ */
+export interface ITableExportColumnPreference {
+  columnId: string;
+  included: boolean;
+}
+
+/**
+ * Armazena as preferências de exportação de uma tabela para restauração entre sessões.
+ */
+export interface ITableExportPreferences {
+  includeHeader: boolean;
+  rowScope: 'all' | 'valid-only' | 'filtered';
+  columns: ITableExportColumnPreference[];
+}
+
+/**
  * Representa uma tabela completa extraída, já costurada por heurísticas multi-página.
  */
 export interface IExtractedTable {
@@ -42,6 +59,7 @@ export interface IExtractedTable {
   columns: ITableColumn[];
   rows: ITableRow[];
   issues: ICellValidationIssue[];
+  exportPreferences?: ITableExportPreferences;
 }
 
 /**
