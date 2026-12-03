@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import packageInfo from '../../package.json';
+import type { IAutoUpdateStatus } from '../features/auto-update/domain/auto-update-status.interface';
 import {
   AlertCircle,
-  Bot,
   CheckCircle2,
   FileText,
   HelpCircle,
@@ -19,6 +19,7 @@ import {
 } from '@lucide/vue';
 import { useAgentChatStore } from '../features/agent-chat/store/use-agent-chat-store';
 import AgentChatPanel from '../features/agent-chat/ui/AgentChatPanel.vue';
+import ConversationsSidebar from '../features/agent-chat/ui/ConversationsSidebar.vue';
 import { useToolsHelpStore } from '../features/agent-tools/store/use-tools-help-store';
 import ToolsHelpDrawer from '../features/agent-tools/ui/ToolsHelpDrawer.vue';
 import { useWorkspaceStore } from '../features/table-workspace/store/use-workspace-store';
@@ -50,6 +51,10 @@ watch(
 );
 
 const globalDragCounter = ref<number>(0);
+// Estado do menu de contexto e renomeação inline das abas de projeto na Title Bar
+const projectContextMenu = ref<{ docId: string; x: number; y: number } | null>(null);
+const renamingProjectId = ref<string | null>(null);
+const renamingProjectDraft = ref<string>('');
 // Detecta execução dentro do Electron para reservar o espaço dos botões nativos Minimizar/Maximizar/Fechar
 const isElectronRuntime = typeof window !== 'undefined' && Boolean(window.extractApi);
 
@@ -65,19 +70,130 @@ function handleGlobalKeydown(event: KeyboardEvent): void {
 }
 
 /**
- * Carrega os projetos recentes persistidos em ~/.extract/ e registra o atalho F1 ao montar a aplicação.
+ * Fecha o menu de contexto das abas ao clicar fora ou pressionar Escape.
+ */
+function closeProjectContextMenu(): void {
+  projectContextMenu.value = null;
+}
+
+/**
+ * Abre o menu de contexto ao clicar com o botão direito em uma aba de projeto na Title Bar.
+ */
+function openProjectContextMenu(docId: string, event: MouseEvent): void {
+  event.preventDefault();
+  projectContextMenu.value = { docId, x: event.clientX, y: event.clientY };
+}
+
+/**
+ * Inicia a edição inline do nome de um projeto diretamente na aba superior.
+ */
+async function startProjectRename(docId: string): Promise<void> {
+  const doc = workspaceStore.openDocuments.find((item) => item.summary.id === docId);
+  if (!doc) {
+    return;
+  }
+  closeProjectContextMenu();
+  renamingProjectId.value = docId;
+  renamingProjectDraft.value = doc.summary.fileName;
+  await nextTick();
+  const input = document.querySelector<HTMLInputElement>('.project-tab-rename-input');
+  input?.focus();
+  input?.select();
+}
+
+/**
+ * Confirma a renomeação do projeto na Title Bar e persiste no manifesto em disco.
+ */
+async function commitProjectRename(docId: string): Promise<void> {
+  if (renamingProjectId.value !== docId) {
+    return;
+  }
+  const nextName = renamingProjectDraft.value.trim();
+  renamingProjectId.value = null;
+  renamingProjectDraft.value = '';
+  if (nextName) {
+    await workspaceStore.renameProject(docId, nextName);
+  }
+}
+
+/**
+ * Cancela a renomeação inline do projeto na Title Bar.
+ */
+function cancelProjectRename(): void {
+  renamingProjectId.value = null;
+  renamingProjectDraft.value = '';
+}
+
+const autoUpdateStatus = ref<IAutoUpdateStatus>({ state: 'idle' });
+let stopAutoUpdateListener: (() => void) | null = null;
+
+/**
+ * Solicita a reinicialização e instalação da atualização já baixada.
+ */
+function handleInstallAutoUpdate(): void {
+  void window.extractApi?.installAutoUpdate?.();
+}
+
+/**
+ * Carrega os projetos recentes, restaura o modelo padrão salvo e registra atalhos globais ao montar a aplicação.
  */
 onMounted(async () => {
   window.addEventListener('keydown', handleGlobalKeydown);
-  await workspaceStore.loadRecentEntries();
+  window.addEventListener('click', closeProjectContextMenu);
+  if (window.extractApi?.onAutoUpdateStatus) {
+    stopAutoUpdateListener = window.extractApi.onAutoUpdateStatus((status) => {
+      autoUpdateStatus.value = status;
+    });
+  }
+  if (window.extractApi?.getAutoUpdateStatus) {
+    autoUpdateStatus.value = await window.extractApi.getAutoUpdateStatus();
+  }
+  await Promise.all([
+    workspaceStore.loadRecentEntries(),
+    chatStore.initializeAgentPreferences(),
+  ]);
 });
 
 /**
- * Remove ouvintes globais de teclado ao desmontar a aplicação.
+ * Remove ouvintes globais de teclado e clique ao desmontar a aplicação.
  */
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown);
+  window.removeEventListener('click', closeProjectContextMenu);
+  stopAutoUpdateListener?.();
+  stopAutoUpdateListener = null;
 });
+
+const activeSidebarPanel = ref<'explorer' | 'conversations'>('explorer');
+
+// Carrega as múltiplas conversas salvas sempre que o projeto ativo muda
+watch(
+  () => workspaceStore.activeDocumentId,
+  (docId) => {
+    if (docId) {
+      void chatStore.loadConversationsForProject(docId);
+    }
+  },
+  { immediate: true },
+);
+
+/**
+ * Alterna o painel exibido no drawer lateral esquerdo (Estrutura do Projeto ou Conversas), no padrão VS Code.
+ */
+function selectLeftSidebarPanel(panel: 'explorer' | 'conversations'): void {
+  workspaceStore.activeView = 'table';
+  if (workspaceStore.sidebarVisible && activeSidebarPanel.value === panel) {
+    workspaceStore.toggleSidebar();
+    return;
+  }
+  activeSidebarPanel.value = panel;
+  if (!workspaceStore.sidebarVisible) {
+    workspaceStore.toggleSidebar();
+  }
+  if (panel === 'conversations') {
+    chatStore.panelExpanded = true;
+  }
+}
 
 /**
  * Incrementa o contador de drag global para exibir o overlay de soltura de PDF sobre toda a janela.
@@ -105,22 +221,30 @@ function handleWindowDragLeave(): void {
 }
 
 /**
- * Recebe um PDF solto sobre qualquer ponto da janela e abre o novo projeto na Title Bar.
+ * Recebe um ou múltiplos arquivos soltos sobre a janela: adiciona ao projeto aberto ou cria um único projeto novo.
  */
 async function handleWindowDrop(event: DragEvent): Promise<void> {
   event.preventDefault();
   globalDragCounter.value = 0;
 
-  const droppedFile = event.dataTransfer?.files?.[0];
-  if (!droppedFile) {
+  const droppedFiles = Array.from(event.dataTransfer?.files ?? []);
+  if (droppedFiles.length === 0) {
     return;
   }
 
-  const resolvedPath = window.extractApi
-    ? window.extractApi.getPathForFile(droppedFile)
-    : droppedFile.name;
+  const mappedFiles = droppedFiles.map((droppedFile) => ({
+    fileName: droppedFile.name,
+    sourcePath: window.extractApi ? window.extractApi.getPathForFile(droppedFile) : droppedFile.name,
+  }));
 
-  await workspaceStore.ingestPdfFile(droppedFile.name, resolvedPath);
+  // Se houver um projeto aberto em foco, anexa os arquivos dentro dele em vez de criar outro projeto
+  if (workspaceStore.activeView === 'table' && workspaceStore.activeDocument) {
+    await workspaceStore.addFilesToActiveProject(mappedFiles);
+    return;
+  }
+
+  // Na tela inicial (ou sem projeto ativo), cria um único projeto com todos os arquivos soltos
+  await workspaceStore.ingestFiles(mappedFiles);
 }
 
 /**
@@ -172,7 +296,7 @@ async function handleToggleHelpDrawer(): Promise<void> {
             :theme="themeStore.themeMode"
             :size="20"
           />
-          <span class="app-title">Extract</span>
+          <span class="app-title">Rowbot</span>
         </button>
 
         <!-- Abas de projetos abertos (múltiplos PDFs simultâneos com status, hover X e clique no scroll) -->
@@ -199,6 +323,7 @@ async function handleToggleHelpDrawer(): Promise<void> {
             @click="workspaceStore.activateProjectTab(doc.summary.id)"
             @keydown.enter="workspaceStore.activateProjectTab(doc.summary.id)"
             @auxclick="handleProjectTabMiddleClick(doc.summary.id, $event)"
+            @contextmenu="openProjectContextMenu(doc.summary.id, $event)"
           >
             <span
               class="project-status-dot"
@@ -210,7 +335,18 @@ async function handleToggleHelpDrawer(): Promise<void> {
               "
             />
             <FileText :size="12" :stroke-width="1.75" class="project-tab-icon" />
-            <span class="project-tab-name" :title="doc.summary.fileName">
+            <input
+              v-if="renamingProjectId === doc.summary.id"
+              v-model="renamingProjectDraft"
+              type="text"
+              class="project-tab-rename-input"
+              aria-label="Novo nome do projeto"
+              @click.stop
+              @keydown.enter.stop="commitProjectRename(doc.summary.id)"
+              @keydown.escape.stop="cancelProjectRename()"
+              @blur="commitProjectRename(doc.summary.id)"
+            />
+            <span v-else class="project-tab-name" :title="doc.summary.fileName">
               {{ doc.summary.fileName }}
             </span>
             <button
@@ -239,17 +375,6 @@ async function handleToggleHelpDrawer(): Promise<void> {
       </div>
 
       <div class="title-actions">
-        <button
-          type="button"
-          class="title-icon-btn"
-          :class="{ 'is-active': toolsHelpStore.drawerOpen }"
-          title="Ajuda e Índice de Ferramentas do Modelo (F1)"
-          aria-label="Abrir Ajuda e Ferramentas do Modelo"
-          @click="handleToggleHelpDrawer"
-        >
-          <HelpCircle :size="15" :stroke-width="1.75" />
-        </button>
-
         <button
           type="button"
           class="title-icon-btn"
@@ -292,46 +417,44 @@ async function handleToggleHelpDrawer(): Promise<void> {
       <nav class="activity-bar" aria-label="Navegação principal do workbench">
         <div class="activity-group">
           <button
+            v-if="workspaceStore.activeDocument && workspaceStore.activeView === 'table'"
             type="button"
             class="activity-btn"
-            :class="{ 'is-active': workspaceStore.activeView === 'welcome' }"
             title="Tela Inicial (Projetos e Recentes)"
             aria-label="Tela Inicial"
             @click="workspaceStore.showWelcomeView()"
           >
-            <Home :size="19" :stroke-width="1.75" />
-          </button>
-
-          <button
-            type="button"
-            class="activity-btn"
-            :class="{
-              'is-active':
-                workspaceStore.activeView === 'table' &&
-                workspaceStore.sidebarVisible &&
-                Boolean(workspaceStore.activeDocument),
-            }"
-            :disabled="!workspaceStore.activeDocument"
-            title="Estrutura de Tabelas do Projeto Ativo"
-            aria-label="Estrutura do Projeto"
-            @click="
-              workspaceStore.activeView = 'table';
-              workspaceStore.toggleSidebar();
-            "
-          >
-            <Layers :size="19" :stroke-width="1.75" />
+            <Home :size="20" :stroke-width="1.65" />
           </button>
 
           <button
             v-if="workspaceStore.activeDocument && workspaceStore.activeView === 'table'"
             type="button"
             class="activity-btn"
-            :class="{ 'is-active': chatStore.panelExpanded }"
-            title="Abrir/recolher chat do projeto"
-            aria-label="Chat do projeto"
-            @click="chatStore.togglePanelExpanded()"
+            :class="{
+              'is-active':
+                workspaceStore.sidebarVisible && activeSidebarPanel === 'explorer',
+            }"
+            title="Estrutura de Tabelas do Projeto Ativo"
+            aria-label="Estrutura do Projeto"
+            @click="selectLeftSidebarPanel('explorer')"
           >
-            <MessageSquare :size="18" :stroke-width="1.75" />
+            <Layers :size="20" :stroke-width="1.65" />
+          </button>
+
+          <button
+            v-if="workspaceStore.activeDocument && workspaceStore.activeView === 'table'"
+            type="button"
+            class="activity-btn"
+            :class="{
+              'is-active':
+                workspaceStore.sidebarVisible && activeSidebarPanel === 'conversations',
+            }"
+            title="Conversas do Projeto"
+            aria-label="Conversas do Projeto"
+            @click="selectLeftSidebarPanel('conversations')"
+          >
+            <MessageSquare :size="19" :stroke-width="1.65" />
           </button>
         </div>
 
@@ -346,28 +469,20 @@ async function handleToggleHelpDrawer(): Promise<void> {
           >
             <HelpCircle :size="18" :stroke-width="1.75" />
           </button>
-
-          <button
-            type="button"
-            class="activity-btn"
-            :class="{ 'is-active': themeStore.logoGalleryOpen }"
-            title="Tema (Claro / Escuro) e Cor da Logo"
-            aria-label="Tema e Cor da Logo"
-            @click="handleToggleAppearancePanel"
-          >
-            <Palette :size="18" :stroke-width="1.75" />
-          </button>
         </div>
       </nav>
 
       <!-- Barra lateral estritamente vinculada ao projeto ativo (oculta na tela inicial de projetos) -->
-      <ExplorerSidebar
+      <template
         v-if="
           workspaceStore.sidebarVisible &&
           workspaceStore.activeView === 'table' &&
           workspaceStore.activeDocument
         "
-      />
+      >
+        <ExplorerSidebar v-if="activeSidebarPanel === 'explorer'" />
+        <ConversationsSidebar v-else />
+      </template>
 
       <!-- Coluna principal: Conteúdo (Welcome OU Tabelas do Projeto) + Painel Inferior de Chat -->
       <main class="editor-column">
@@ -387,7 +502,7 @@ async function handleToggleHelpDrawer(): Promise<void> {
     <!-- Barra de status inferior estilo VS Code -->
     <footer class="status-bar tabular-nums">
       <div class="status-left">
-        <span class="status-item mono-data">Cache: ~/.extract</span>
+        <span class="status-item mono-data">Dados: AppData\Rowbot</span>
         <span v-if="workspaceStore.openDocuments.length > 0" class="status-item">
           {{ workspaceStore.openDocuments.length }} projeto(s) aberto(s)
         </span>
@@ -417,26 +532,70 @@ async function handleToggleHelpDrawer(): Promise<void> {
 
       <div class="status-right">
         <button
+          v-if="autoUpdateStatus.state === 'downloaded'"
           type="button"
           class="status-btn"
-          @click="chatStore.panelExpanded = true; chatStore.openAndDiscoverAgents()"
+          title="Reiniciar o Rowbot e aplicar a atualização baixada"
+          @click="handleInstallAutoUpdate"
         >
-          <Bot :size="12" :stroke-width="2" />
-          <span>
-            {{ chatStore.selectedAgent ? chatStore.selectedAgent.label : 'agy: sem agente' }}
-          </span>
+          Atualizar para v{{ autoUpdateStatus.version }}
         </button>
+        <span
+          v-else-if="autoUpdateStatus.state === 'downloading'"
+          class="status-item"
+        >
+          Baixando atualização ({{ autoUpdateStatus.progressPercent ?? 0 }}%)...
+        </span>
         <span class="status-item">v{{ packageInfo.version }}</span>
       </div>
     </footer>
 
-    <!-- Overlay global de drag-and-drop de PDF sobre a janela -->
+    <!-- Overlay global de drag-and-drop sobre a janela -->
     <div v-if="globalDragCounter > 0" class="global-drop-overlay" aria-live="polite">
       <div class="global-drop-box">
         <Upload :size="28" :stroke-width="1.75" />
-        <strong>Solte o arquivo PDF, Excel ou CSV para abrir um novo projeto</strong>
-        <span>Uma cópia será salva em ~/.extract/cache para conferência e reprocessamento.</span>
+        <strong v-if="workspaceStore.activeView === 'table' && workspaceStore.activeDocument">
+          Solte os arquivos para adicionar ao projeto "{{ workspaceStore.activeDocument.summary.fileName }}"
+        </strong>
+        <strong v-else>
+          Solte o(s) arquivo(s) PDF, Excel ou CSV para abrir um novo projeto
+        </strong>
+        <span v-if="workspaceStore.activeView === 'table' && workspaceStore.activeDocument">
+          Os arquivos serão anexados a este projeto e salvos em ~/.extract/projects.
+        </span>
+        <span v-else>
+          Uma cópia será salva em ~/.extract/projects para conferência e reprocessamento.
+        </span>
       </div>
+    </div>
+
+    <!-- Menu de contexto (botão direito) das abas de projeto -->
+    <div
+      v-if="projectContextMenu"
+      class="context-menu-popover"
+      :style="{ left: `${projectContextMenu.x}px`, top: `${projectContextMenu.y}px` }"
+      role="menu"
+      @click.stop
+    >
+      <button
+        type="button"
+        class="context-menu-item"
+        role="menuitem"
+        @click="startProjectRename(projectContextMenu.docId)"
+      >
+        Renomear projeto...
+      </button>
+      <button
+        type="button"
+        class="context-menu-item"
+        role="menuitem"
+        @click="
+          workspaceStore.closeProjectTab(projectContextMenu.docId);
+          closeProjectContextMenu();
+        "
+      >
+        Fechar projeto
+      </button>
     </div>
 
     <!-- Drawers de Exportação, Aparência e Ajuda/Ferramentas + Toasts Flutuantes -->
@@ -670,33 +829,42 @@ async function handleToggleHelpDrawer(): Promise<void> {
 }
 
 .activity-group {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 
 .activity-btn {
-  width: 34px;
-  height: 34px;
+  position: relative;
+  width: 100%;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  border: 1px solid transparent;
+  border: none;
   background: transparent;
   color: var(--text-muted);
+  cursor: pointer;
 }
 
 .activity-btn:hover:not(:disabled) {
   color: var(--text-primary);
-  background-color: var(--bg-hover-subtle);
 }
 
 .activity-btn.is-active {
-  color: var(--accent-text);
-  background-color: var(--accent-soft);
-  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+.activity-btn.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background-color: var(--accent-primary);
 }
 
 .editor-column {
@@ -798,5 +966,174 @@ async function handleToggleHelpDrawer(): Promise<void> {
 .global-drop-box span {
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.project-tab-rename-input {
+  width: 140px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--accent-primary);
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.context-menu-popover {
+  position: fixed;
+  z-index: 120;
+  min-width: 170px;
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-elevated, var(--bg-sidebar));
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.context-menu-item {
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.context-menu-item:hover {
+  background-color: var(--accent-primary);
+  color: var(--text-inverse, #ffffff);
+}
+
+.activity-conversations-anchor {
+  position: relative;
+}
+
+.conversations-sheet {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 8px);
+  width: 280px;
+  max-width: 80vw;
+  z-index: 90;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-editor);
+  box-shadow: var(--shadow-popover);
+  outline: none;
+  overflow: hidden;
+}
+
+.conversations-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.sheet-new-conv-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--accent-border);
+  background-color: var(--accent-subtle, transparent);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sheet-new-conv-btn:hover {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.conversations-sheet-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: min(280px, 50vh);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.conversations-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.conversations-sheet-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conversations-sheet-item:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.conversations-sheet-item.is-active {
+  background-color: var(--bg-surface-hover);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.conv-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conv-item-count {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.conv-delete-btn {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.conv-delete-btn:hover {
+  color: var(--status-error-text);
+  background-color: var(--status-error-bg);
 }
 </style>

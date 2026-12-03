@@ -15,6 +15,7 @@ async function buildElectronEntries() {
       rollupOptions: {
         external: [
           'electron',
+          'electron-updater',
           'pdfjs-dist',
           'pdfjs-dist/legacy/build/pdf.mjs',
           'exceljs',

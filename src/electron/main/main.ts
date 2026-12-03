@@ -2,15 +2,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell } from 'electron';
 import { AgyCliRunnerAdapter } from '../../features/agent-chat/adapters/agy-cli-runner.adapter';
+import { HomeDirectoryChatStorageAdapter } from '../../features/agent-chat/adapters/home-directory-chat-storage.adapter';
 import { RunAgentToolLoopUseCase } from '../../features/agent-chat/application/run-agent-tool-loop.use-case';
 import type {
   IAgentDescriptor,
+  IAgentPreferences,
   IAgentToolContinuation,
+  IChatConversationStoreSnapshot,
 } from '../../features/agent-chat/domain/agent-chat.interface';
 import { ActiveWorkspaceStateService } from '../../features/agent-tools/application/active-workspace-state.service';
 import { createFullToolRegistry } from '../../features/agent-tools/application/default-tools-catalog.factory';
 import { ExecuteAgentToolUseCase } from '../../features/agent-tools/application/execute-agent-tool.use-case';
 import { HomeDirectoryCacheAdapter } from '../../features/cache-storage/adapters/home-directory-cache.adapter';
+import { ReprocessCachedPdfUseCase } from '../../features/cache-storage/application/reprocess-cached-pdf.use-case';
 import { NodeFilesystemAdapter } from '../../features/machine-tools/adapters/node-filesystem.adapter';
 import { SafeShellCommandAdapter } from '../../features/machine-tools/adapters/safe-shell-command.adapter';
 import { PdfjsReaderAdapter } from '../../features/pdf-extraction/adapters/pdfjs-reader.adapter';
@@ -29,6 +33,8 @@ import { FetchWebSearchAdapter } from '../../features/web-tools/adapters/fetch-w
 import { CsvTabularReaderAdapter } from '../../features/tabular-import/adapters/csv-tabular-reader.adapter';
 import { ExcelTabularReaderAdapter } from '../../features/tabular-import/adapters/excel-tabular-reader.adapter';
 import { PdfTabularReaderAdapter } from '../../features/tabular-import/adapters/pdf-tabular-reader.adapter';
+import { ElectronAutoUpdaterAdapter } from '../../features/auto-update/adapters/electron-auto-updater.adapter';
+import { AutoUpdateService } from '../../features/auto-update/application/auto-update.service';
 import { IngestTabularFileUseCase } from '../../features/tabular-import/application/ingest-tabular-file.use-case';
 import { ExcelJsWriterAdapter } from '../../features/xls-export/adapters/exceljs-writer.adapter';
 import { ExportTableSpreadsheetUseCase } from '../../features/xls-export/application/export-table-spreadsheet.use-case';
@@ -38,6 +44,14 @@ const currentFilePath = fileURLToPath(import.meta.url);
 const currentDir = path.dirname(currentFilePath);
 
 let mainWindowRef: BrowserWindow | null = null;
+const autoUpdateService = new AutoUpdateService(new ElectronAutoUpdaterAdapter());
+
+// Propaga eventos de atualização automática para a janela ativa do Rowbot
+autoUpdateService.subscribe((status) => {
+  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+    mainWindowRef.webContents.send('rowbot:auto-update-status', status);
+  }
+});
 
 /**
  * Resolve o caminho absoluto do ícone PNG transparente correspondente à paleta e ao tema ativos.
@@ -49,7 +63,7 @@ function resolveWindowIconPath(palette: BrandAccentPalette, theme: ThemeMode): s
     '..',
     'assets',
     'logos',
-    `extract-icon-${palette}-${theme}.png`,
+    `rowbot-icon-${palette}-${theme}.png`,
   );
 }
 
@@ -108,6 +122,8 @@ function registerExtractIpcHandlers(): void {
     new CsvTabularReaderAdapter(),
   ]);
   const cacheRepository = new HomeDirectoryCacheAdapter();
+  const chatStorageAdapter = new HomeDirectoryChatStorageAdapter();
+  const reprocessCachedUseCase = new ReprocessCachedPdfUseCase(cacheRepository, tabularIngestUseCase);
   const projectRepository = new HomeDirectoryProjectAdapter();
   const permissionPolicy = new PermissionPolicyService(
     new HomeDirectoryPermissionAdapter(),
@@ -131,11 +147,9 @@ function registerExtractIpcHandlers(): void {
       openProject: (projectId) => projectRepository.loadProject(projectId),
       listRecentCacheEntries: () => cacheRepository.listRecentEntries(),
       reprocessCachedEntry: async (entryId, profile) => {
-        const cachedPdfPath = cacheRepository.getCachedPdfPath(entryId);
-        const extraction = await pdfExtractUseCase.executeFromPath(cachedPdfPath, profile);
-        const saved = await cacheRepository.saveExtractionFromPdfPath(cachedPdfPath, extraction);
-        activeWorkspaceState.setActiveDocument(saved);
-        return saved;
+        const updated = await reprocessCachedUseCase.execute(entryId, profile);
+        activeWorkspaceState.setActiveDocument(updated);
+        return updated;
       },
     },
     {
@@ -165,7 +179,7 @@ function registerExtractIpcHandlers(): void {
     },
   );
 
-  // Abre diálogo nativo do sistema operacional para seleção de arquivo PDF, Excel ou CSV
+  // Abre diálogo nativo do sistema operacional para seleção de um ou múltiplos arquivos (PDF, Excel ou CSV)
   ipcMain.handle('extract:pick-pdf', async () => {
     const selection = await dialog.showOpenDialog({
       title: 'Selecionar arquivo PDF, Excel (.xlsx/.xls) ou CSV',
@@ -181,6 +195,24 @@ function registerExtractIpcHandlers(): void {
       return null;
     }
     return selection.filePaths[0];
+  });
+
+  // Abre diálogo nativo permitindo selecionar um ou vários arquivos para criar ou ampliar um projeto
+  ipcMain.handle('extract:pick-files', async () => {
+    const selection = await dialog.showOpenDialog({
+      title: 'Selecionar arquivos PDF, Excel (.xlsx/.xls) ou CSV',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Arquivos Tabulares (PDF, Excel, CSV)', extensions: ['pdf', 'xlsx', 'xls', 'csv'] },
+        { name: 'Documentos PDF', extensions: ['pdf'] },
+        { name: 'Planilhas Excel', extensions: ['xlsx', 'xls'] },
+        { name: 'Arquivos CSV', extensions: ['csv'] },
+      ],
+    });
+    if (selection.canceled || selection.filePaths.length === 0) {
+      return [];
+    }
+    return selection.filePaths;
   });
 
   // Lista histórico de documentos salvos em ~/.extract/index.json
@@ -212,9 +244,33 @@ function registerExtractIpcHandlers(): void {
     }
   });
 
-  // Persiste alterações diretas na tabela em ~/.extract/cache/<entryId>/working-state.json
+  // Persiste alterações diretas na tabela em ~/.extract/projects/ ou ~/.extract/cache/
   ipcMain.handle('extract:save-working-state', async (_event, document) => {
     activeWorkspaceState.setActiveDocument(document, activeWorkspaceState.getActiveTable()?.id ?? null);
+    if (document?.projectId && Array.isArray(document.attachedFiles) && document.attachedFiles.length > 0) {
+      try {
+        const existingProject = await projectRepository.loadProject(document.projectId);
+        for (const attached of document.attachedFiles) {
+          const existingFile = existingProject.files.find(
+            (f) => f.summary.fileId === attached.summary.fileId,
+          );
+          if (!existingFile) {
+            continue;
+          }
+          const updatedTables = (document.tables ?? []).filter((tbl: { id: string }) =>
+            attached.tableIds.includes(tbl.id),
+          );
+          await projectRepository.saveFileWorkingState(document.projectId, {
+            ...existingFile,
+            diagnostics: attached.diagnostics ?? existingFile.diagnostics,
+            tables: updatedTables,
+          });
+        }
+        return;
+      } catch {
+        // Fallback para cache legado caso o projeto ainda não exista no índice
+      }
+    }
     await cacheRepository.saveWorkingState(document);
   });
 
@@ -231,19 +287,80 @@ function registerExtractIpcHandlers(): void {
     return saved;
   });
 
-  // Lista projetos multi-PDF persistidos em ~/.extract/projects-index.json
+  // Extrai um ou múltiplos arquivos (PDF, Excel ou CSV) e cria um único projeto unificado
+  ipcMain.handle('extract:ingest-files-as-project', async (_event, filePaths: string[]) => {
+    if (!Array.isArray(filePaths) || filePaths.length === 0) {
+      throw new Error('Nenhum arquivo informado para criar o projeto.');
+    }
+    const firstFileName = path.basename(filePaths[0]).replace(/\.(pdf|xlsx|xls|csv)$/i, '');
+    const created = await projectRepository.createProject(firstFileName || 'Novo Projeto');
+    let latestProject = created;
+
+    for (const filePath of filePaths) {
+      const extraction = await tabularIngestUseCase.executeFromPath(filePath, 'standard');
+      const result = await projectRepository.addPdfFileToProject(
+        created.summary.projectId,
+        filePath,
+        extraction,
+      );
+      latestProject = result.project;
+    }
+
+    return latestProject;
+  });
+
+  // Lista projetos persistidos em ~/.extract/projects-index.json
   ipcMain.handle('extract:list-projects', async () => {
     return projectRepository.listProjects();
   });
 
-  // Cria um novo projeto multi-PDF vazio em ~/.extract/projects/
+  // Cria um novo projeto vazio em ~/.extract/projects/
   ipcMain.handle('extract:create-project', async (_event, name: string) => {
     return projectRepository.createProject(name);
   });
 
-  // Carrega um projeto multi-PDF completo do disco
+  // Carrega um projeto completo do disco
   ipcMain.handle('extract:load-project', async (_event, projectId: string) => {
     return projectRepository.loadProject(projectId);
+  });
+
+  // Renomeia um projeto persistido em ~/.extract/projects/
+  ipcMain.handle('extract:rename-project', async (_event, projectId: string, newName: string) => {
+    return projectRepository.renameProject(projectId, newName);
+  });
+
+  // Renomeia um arquivo dentro de um projeto
+  ipcMain.handle(
+    'extract:rename-project-file',
+    async (_event, projectId: string, fileId: string, newFileName: string) => {
+      return projectRepository.renameProjectFile(projectId, fileId, newFileName);
+    },
+  );
+
+  // Remove um arquivo específico de um projeto em ~/.extract/projects/
+  ipcMain.handle(
+    'extract:remove-project-file',
+    async (_event, projectId: string, fileId: string) => {
+      return projectRepository.removeProjectFile(projectId, fileId);
+    },
+  );
+
+  // Exclui um projeto persistido em ~/.extract/projects/
+  ipcMain.handle('extract:delete-project', async (_event, projectId: string) => {
+    await projectRepository.deleteProject(projectId);
+  });
+
+  // Abre o arquivo original armazenado dentro de um projeto no visualizador padrão do sistema
+  ipcMain.handle('extract:open-project-file', async (_event, projectId: string, fileId: string) => {
+    const project = await projectRepository.loadProject(projectId);
+    const targetFile = project.files.find((f) => f.summary.fileId === fileId);
+    if (!targetFile) {
+      throw new Error('Arquivo não encontrado no projeto.');
+    }
+    const openError = await shell.openPath(targetFile.summary.cachedPdfPath);
+    if (openError) {
+      throw new Error(openError);
+    }
   });
 
   // Extrai um PDF adicional e anexa ao projeto multi-arquivo (criando o projeto caso ainda seja legado)
@@ -260,15 +377,13 @@ function registerExtractIpcHandlers(): void {
     },
   );
 
-  // Reprocessa o original.pdf guardado no cache aplicando outro perfil heurístico
+  // Reprocessa o arquivo original guardado no cache aplicando outro perfil heurístico
   ipcMain.handle(
     'extract:reprocess-cached',
     async (_event, entryId: string, profile: HeuristicProfile) => {
-      const cachedPdfPath = cacheRepository.getCachedPdfPath(entryId);
-      const extraction = await pdfExtractUseCase.executeFromPath(cachedPdfPath, profile);
-      const saved = await cacheRepository.saveExtractionFromPdfPath(cachedPdfPath, extraction);
-      activeWorkspaceState.setActiveDocument(saved);
-      return saved;
+      const updated = await reprocessCachedUseCase.execute(entryId, profile);
+      activeWorkspaceState.setActiveDocument(updated);
+      return updated;
     },
   );
 
@@ -337,11 +452,15 @@ function registerExtractIpcHandlers(): void {
   ipcMain.handle(
     'extract:run-agent-command',
     async (
-      _event,
+      event,
       agent: IAgentDescriptor,
       prompt: string,
       activeTable: IExtractedTable,
-      options?: { projectId?: string; continuation?: IAgentToolContinuation },
+      options?: {
+        projectId?: string;
+        cloudDataApproved?: boolean;
+        continuation?: IAgentToolContinuation;
+      },
     ) => {
       if (activeWorkspaceState.getActiveDocument()) {
         activeWorkspaceState.setActiveTableId(activeTable.id);
@@ -351,8 +470,15 @@ function registerExtractIpcHandlers(): void {
         prompt,
         activeTable,
         projectId: options?.projectId,
+        cloudDataApproved: options?.cloudDataApproved,
         continuation: options?.continuation,
         getUpdatedTable: () => activeWorkspaceState.getActiveTable(),
+        onStep: (step) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send('extract:agent-step-event', step);
+          }
+        },
+        onLogEntry: (entry) => chatStorageAdapter.appendDecisionLog(entry),
       });
     },
   );
@@ -382,6 +508,49 @@ function registerExtractIpcHandlers(): void {
   ipcMain.handle('extract:list-tools-catalog', async () => {
     return toolRegistry.listDescriptors();
   });
+
+  // Carrega o agente/modelo padrão salvo em ~/.extract/preferences.json
+  ipcMain.handle('extract:load-agent-preferences', async () => {
+    return chatStorageAdapter.loadAgentPreferences();
+  });
+
+  // Salva o último agente/modelo escolhido em ~/.extract/preferences.json
+  ipcMain.handle('extract:save-agent-preferences', async (_event, preferences: IAgentPreferences) => {
+    await chatStorageAdapter.saveAgentPreferences(preferences);
+  });
+
+  // Carrega as múltiplas conversas salvas de um projeto em ~/.extract/conversations/
+  ipcMain.handle('extract:load-project-conversations', async (_event, projectId: string) => {
+    return chatStorageAdapter.loadProjectConversations(projectId);
+  });
+
+  // Persiste as múltiplas conversas de um projeto em ~/.extract/conversations/
+  ipcMain.handle(
+    'extract:save-project-conversations',
+    async (_event, projectId: string, snapshot: IChatConversationStoreSnapshot) => {
+      await chatStorageAdapter.saveProjectConversations(projectId, snapshot);
+    },
+  );
+
+  // Grava eventos locais ou feedback do usuário no log JSONL de decisões para ML
+  ipcMain.handle('extract:append-decision-log', async (_event, entry) => {
+    await chatStorageAdapter.appendDecisionLog(entry);
+  });
+
+  // Retorna o status atual do serviço de atualização automática
+  ipcMain.handle('rowbot:get-auto-update-status', async () => {
+    return autoUpdateService.getStatus();
+  });
+
+  // Dispara verificação manual de atualizações quando em build empacotado
+  ipcMain.handle('rowbot:check-for-updates', async () => {
+    return autoUpdateService.checkForUpdates();
+  });
+
+  // Reinicia e aplica a atualização baixada pelo electron-updater
+  ipcMain.handle('rowbot:install-auto-update', async () => {
+    return autoUpdateService.installDownloadedUpdate();
+  });
 }
 
 /**
@@ -401,7 +570,7 @@ async function createMainWindow(): Promise<void> {
     height: 880,
     minWidth: 960,
     minHeight: 640,
-    title: 'Extract',
+    title: 'Rowbot',
     icon: initialIcon.isEmpty() ? undefined : initialIcon,
     backgroundColor: initialChrome.color,
     autoHideMenuBar: true,
@@ -439,6 +608,8 @@ async function bootstrapElectronApp(): Promise<void> {
   await app.whenReady();
   registerExtractIpcHandlers();
   await createMainWindow();
+  // Inicia verificação silenciosa de atualizações em segundo plano no aplicativo empacotado
+  void autoUpdateService.checkForUpdates().catch(() => undefined);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

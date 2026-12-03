@@ -17,6 +17,9 @@ function exposeExtractBridge(): void {
     pickPdfFile(): Promise<string | null> {
       return ipcRenderer.invoke('extract:pick-pdf');
     },
+    pickFiles(): Promise<string[]> {
+      return ipcRenderer.invoke('extract:pick-files');
+    },
     syncWindowChrome(theme, palette) {
       return ipcRenderer.invoke('extract:sync-window-chrome', theme, palette);
     },
@@ -38,6 +41,9 @@ function exposeExtractBridge(): void {
     ingestPdfPath(filePath: string) {
       return ipcRenderer.invoke('extract:ingest-pdf', filePath);
     },
+    ingestFilesAsProject(filePaths: string[]) {
+      return ipcRenderer.invoke('extract:ingest-files-as-project', filePaths);
+    },
     listProjects() {
       return ipcRenderer.invoke('extract:list-projects');
     },
@@ -46,6 +52,21 @@ function exposeExtractBridge(): void {
     },
     loadProject(projectId: string) {
       return ipcRenderer.invoke('extract:load-project', projectId);
+    },
+    renameProject(projectId: string, newName: string) {
+      return ipcRenderer.invoke('extract:rename-project', projectId, newName);
+    },
+    renameProjectFile(projectId: string, fileId: string, newFileName: string) {
+      return ipcRenderer.invoke('extract:rename-project-file', projectId, fileId, newFileName);
+    },
+    removeProjectFile(projectId: string, fileId: string) {
+      return ipcRenderer.invoke('extract:remove-project-file', projectId, fileId);
+    },
+    deleteProject(projectId: string) {
+      return ipcRenderer.invoke('extract:delete-project', projectId);
+    },
+    openProjectFile(projectId: string, fileId: string) {
+      return ipcRenderer.invoke('extract:open-project-file', projectId, fileId);
     },
     addPdfFileToProject(projectId: string, projectName: string, filePath: string) {
       return ipcRenderer.invoke('extract:add-pdf-to-project', projectId, projectName, filePath);
@@ -76,6 +97,44 @@ function exposeExtractBridge(): void {
     },
     listToolsCatalog() {
       return ipcRenderer.invoke('extract:list-tools-catalog');
+    },
+    loadAgentPreferences() {
+      return ipcRenderer.invoke('extract:load-agent-preferences');
+    },
+    saveAgentPreferences(preferences) {
+      return ipcRenderer.invoke('extract:save-agent-preferences', preferences);
+    },
+    loadProjectConversations(projectId) {
+      return ipcRenderer.invoke('extract:load-project-conversations', projectId);
+    },
+    saveProjectConversations(projectId, snapshot) {
+      return ipcRenderer.invoke('extract:save-project-conversations', projectId, snapshot);
+    },
+    appendDecisionLog(entry) {
+      return ipcRenderer.invoke('extract:append-decision-log', entry);
+    },
+    onAgentStepEvent(listener) {
+      const handler = (_event: Electron.IpcRendererEvent, step: unknown) => {
+        listener(step as never);
+      };
+      ipcRenderer.on('extract:agent-step-event', handler);
+      return () => ipcRenderer.removeListener('extract:agent-step-event', handler);
+    },
+    getAutoUpdateStatus() {
+      return ipcRenderer.invoke('rowbot:get-auto-update-status');
+    },
+    checkForUpdates() {
+      return ipcRenderer.invoke('rowbot:check-for-updates');
+    },
+    installAutoUpdate() {
+      return ipcRenderer.invoke('rowbot:install-auto-update');
+    },
+    onAutoUpdateStatus(listener) {
+      const handler = (_event: Electron.IpcRendererEvent, status: unknown) => {
+        listener(status as never);
+      };
+      ipcRenderer.on('rowbot:auto-update-status', handler);
+      return () => ipcRenderer.removeListener('rowbot:auto-update-status', handler);
     },
   };
 

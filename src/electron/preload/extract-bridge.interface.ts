@@ -1,13 +1,18 @@
 import type {
+  IAgentDecisionLogEntry,
   IAgentDescriptor,
+  IAgentPreferences,
   IAgentTableCommandResponse,
   IAgentToolContinuation,
+  IChatConversationStoreSnapshot,
+  IChatExecutionStep,
 } from '../../features/agent-chat/domain/agent-chat.interface';
 import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
 import type {
   BrandAccentPalette,
   ThemeMode,
 } from '../../features/theme-and-branding/domain/brand-theme.interface';
+import type { IAutoUpdateStatus } from '../../features/auto-update/domain/auto-update-status.interface';
 import type {
   ICacheEntrySummary,
   ICachedDocument,
@@ -31,6 +36,7 @@ import type { IExportOptions } from '../../features/xls-export/domain/export-opt
 export interface IExtractBridge {
   getPathForFile(file: File): string;
   pickPdfFile(): Promise<string | null>;
+  pickFiles(): Promise<string[]>;
   syncWindowChrome(theme: ThemeMode, palette: BrandAccentPalette): Promise<void>;
   listRecentEntries(): Promise<ICacheEntrySummary[]>;
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
@@ -38,9 +44,15 @@ export interface IExtractBridge {
   openOriginalPdf(entryId: string): Promise<void>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
   ingestPdfPath(filePath: string): Promise<ICachedDocument>;
+  ingestFilesAsProject(filePaths: string[]): Promise<IExtractProject>;
   listProjects(): Promise<IExtractProjectSummary[]>;
   createProject(name: string): Promise<IExtractProject>;
   loadProject(projectId: string): Promise<IExtractProject>;
+  renameProject(projectId: string, newName: string): Promise<IExtractProjectSummary>;
+  renameProjectFile(projectId: string, fileId: string, newFileName: string): Promise<IExtractProject>;
+  removeProjectFile(projectId: string, fileId: string): Promise<IExtractProject>;
+  deleteProject(projectId: string): Promise<void>;
+  openProjectFile(projectId: string, fileId: string): Promise<void>;
   addPdfFileToProject(
     projectId: string,
     projectName: string,
@@ -64,7 +76,11 @@ export interface IExtractBridge {
     agent: IAgentDescriptor,
     prompt: string,
     activeTable: IExtractedTable,
-    options?: { projectId?: string; continuation?: IAgentToolContinuation },
+    options?: {
+      projectId?: string;
+      cloudDataApproved?: boolean;
+      continuation?: IAgentToolContinuation;
+    },
   ): Promise<IAgentTableCommandResponse>;
   listPermissions(projectId?: string): Promise<IPermissionSnapshot>;
   grantPermissions(
@@ -78,6 +94,19 @@ export interface IExtractBridge {
     projectId?: string,
   ): Promise<IPermissionSnapshot>;
   listToolsCatalog(): Promise<IToolDescriptorForUi[]>;
+  loadAgentPreferences(): Promise<IAgentPreferences>;
+  saveAgentPreferences(preferences: IAgentPreferences): Promise<void>;
+  loadProjectConversations(projectId: string): Promise<IChatConversationStoreSnapshot>;
+  saveProjectConversations(
+    projectId: string,
+    snapshot: IChatConversationStoreSnapshot,
+  ): Promise<void>;
+  appendDecisionLog?(entry: IAgentDecisionLogEntry): Promise<void>;
+  onAgentStepEvent?(listener: (step: IChatExecutionStep) => void): () => void;
+  getAutoUpdateStatus?(): Promise<IAutoUpdateStatus>;
+  checkForUpdates?(): Promise<{ checked: boolean; status: IAutoUpdateStatus }>;
+  installAutoUpdate?(): Promise<boolean>;
+  onAutoUpdateStatus?(listener: (status: IAutoUpdateStatus) => void): () => void;
 }
 
 declare global {

@@ -1,0 +1,39 @@
+appId: com.rowbot.app
+productName: Rowbot
+copyright: Copyright © 2026 Rowbot
+
+directories:
+  output: release
+  buildResources: assets
+
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - assets/logos/**/*
+  - package.json
+
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/logos/rowbot-icon-lime-dark.png
+  artifactName: Rowbot-Setup-${version}.${ext}
+  requestedExecutionLevel: asInvoker
+  signAndEditExecutable: true
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Rowbot
+  uninstallDisplayName: Rowbot
+
+publish:
+  - provider: github
+    releaseType: release
