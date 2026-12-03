@@ -2,43 +2,9 @@ import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
 import type {
   BrandAccentPalette,
-  IBrandPaletteOption,
   ThemeMode,
 } from '../domain/brand-theme.interface';
-
-/**
- * Lista oficial das 4 opções monocromáticas da logo e acento disponíveis para escolha do usuário.
- */
-export const BRAND_PALETTE_OPTIONS: IBrandPaletteOption[] = [
-  {
-    id: 'cobalt',
-    label: 'Azul Cobalto',
-    description: 'Afinidade direta com a ergonomia clássica do VS Code.',
-    darkSwatch: '#3B8FF7',
-    lightSwatch: '#1D4ED8',
-  },
-  {
-    id: 'emerald',
-    label: 'Verde Esmeralda',
-    description: 'Remete a planilhas auditadas e validação positiva.',
-    darkSwatch: '#14B8A6',
-    lightSwatch: '#0F766E',
-  },
-  {
-    id: 'indigo',
-    label: 'Índigo Profundo',
-    description: 'Sobriedade técnica para revisão prolongada de tabelas.',
-    darkSwatch: '#6366F1',
-    lightSwatch: '#4338CA',
-  },
-  {
-    id: 'amber',
-    label: 'Âmbar Cobre',
-    description: 'Contraste quente e preciso sobre grafite escuro ou papel claro.',
-    darkSwatch: '#F59E0B',
-    lightSwatch: '#B45309',
-  },
-];
+import { BRAND_PALETTE_OPTIONS } from '../domain/rowbot-logo.generator';
 
 /**
  * Gerencia o tema visual (escuro/claro) e a paleta monocromática da logo com Pinia.

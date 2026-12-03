@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import {
   AlertCircle,
   CheckCircle2,
@@ -7,6 +7,7 @@ import {
   FileUp,
   FolderOpen,
   Palette,
+  Pencil,
   Trash2,
 } from '@lucide/vue';
 import { useThemeStore } from '../../theme-and-branding/store/use-theme-store';
@@ -18,44 +19,114 @@ const themeStore = useThemeStore();
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDropActive = ref<boolean>(false);
+const renamingProjectId = ref<string | null>(null);
+const renamingProjectDraft = ref<string>('');
 
 /**
- * Aciona o diálogo nativo do Electron (ou seletor HTML em modo navegador) para abrir um arquivo PDF real.
+ * Unifica projetos e entradas legadas de cache em uma lista única de Recentes.
+ */
+const unifiedRecentItems = computed(() => {
+  const projectItems = workspaceStore.recentProjects.map((proj) => ({
+    kind: 'project' as const,
+    id: proj.projectId,
+    name: proj.name,
+    path: proj.projectDirectoryPath,
+    fileCount: proj.fileCount,
+    tableCount: proj.tableCount,
+    totalRows: proj.totalRows,
+    totalIssues: proj.totalIssues,
+  }));
+
+  const legacyItems = workspaceStore.recentEntries.map((entry) => ({
+    kind: 'legacy' as const,
+    id: entry.id,
+    name: entry.fileName,
+    path: entry.cacheDirectoryPath,
+    fileCount: 1,
+    tableCount: entry.tableCount,
+    totalRows: entry.totalRows,
+    totalIssues: entry.totalIssues,
+  }));
+
+  return [...projectItems, ...legacyItems];
+});
+
+/**
+ * Aciona o diálogo nativo do Electron (ou seletor HTML em modo navegador) para abrir um ou vários arquivos.
  */
 async function triggerPdfFileDialog(): Promise<void> {
-  // Em ambiente Electron, usa o diálogo nativo para obter o caminho real no disco
+  // Em ambiente Electron, usa o diálogo nativo com seleção múltipla
   if (window.extractApi) {
-    const selectedPath = await window.extractApi.pickPdfFile();
-    if (selectedPath) {
-      const fileName = selectedPath.split(/[\\/]/).pop() ?? selectedPath;
-      await workspaceStore.ingestPdfFile(fileName, selectedPath);
+    const selectedPaths = await window.extractApi.pickFiles();
+    if (selectedPaths.length > 0) {
+      const mapped = selectedPaths.map((selectedPath) => ({
+        fileName: selectedPath.split(/[\\/]/).pop() ?? selectedPath,
+        sourcePath: selectedPath,
+      }));
+      await workspaceStore.ingestFiles(mapped);
     }
     return;
   }
 
-  // Em modo navegador (prévia), dispara o clique programático no input de arquivo PDF
+  // Em modo navegador (prévia), dispara o clique programático no input de arquivo múltiplo
   fileInputRef.value?.click();
 }
 
 /**
- * Trata a escolha de um arquivo PDF através do seletor de arquivos do sistema.
+ * Trata a escolha de um ou vários arquivos através do seletor de arquivos do sistema.
  */
 async function handleFileInputChange(event: Event): Promise<void> {
-  // Obtém o primeiro arquivo selecionado pelo usuário
   const target = event.target as HTMLInputElement;
-  const selectedFile = target.files?.[0];
-  if (!selectedFile) {
+  const selectedFiles = Array.from(target.files ?? []);
+  if (selectedFiles.length === 0) {
     return;
   }
 
-  // Resolve o caminho nativo quando disponível via preload do Electron
-  const resolvedPath = window.extractApi
-    ? window.extractApi.getPathForFile(selectedFile)
-    : selectedFile.name;
+  // Resolve o caminho nativo quando disponível via preload do Electron e cria um projeto único
+  const mapped = selectedFiles.map((selectedFile) => ({
+    fileName: selectedFile.name,
+    sourcePath: window.extractApi
+      ? window.extractApi.getPathForFile(selectedFile)
+      : selectedFile.name,
+  }));
 
-  // Envia o arquivo escolhido para ingestão na store do workspace e limpa o input
-  await workspaceStore.ingestPdfFile(selectedFile.name, resolvedPath);
+  await workspaceStore.ingestFiles(mapped);
   target.value = '';
+}
+
+/**
+ * Inicia a renomeação inline de um projeto diretamente na lista de Recentes.
+ */
+async function startRecentRename(projectId: string, currentName: string): Promise<void> {
+  renamingProjectId.value = projectId;
+  renamingProjectDraft.value = currentName;
+  await nextTick();
+  const input = document.querySelector<HTMLInputElement>('.recent-rename-input');
+  input?.focus();
+  input?.select();
+}
+
+/**
+ * Confirma a renomeação do projeto na lista de Recentes.
+ */
+async function commitRecentRename(projectId: string): Promise<void> {
+  if (renamingProjectId.value !== projectId) {
+    return;
+  }
+  const nextName = renamingProjectDraft.value.trim();
+  renamingProjectId.value = null;
+  renamingProjectDraft.value = '';
+  if (nextName) {
+    await workspaceStore.renameProject(projectId, nextName);
+  }
+}
+
+/**
+ * Cancela a renomeação inline na lista de Recentes.
+ */
+function cancelRecentRename(): void {
+  renamingProjectId.value = null;
+  renamingProjectDraft.value = '';
 }
 
 /**
@@ -76,24 +147,10 @@ function handleDragLeave(): void {
 }
 
 /**
- * Recebe o arquivo PDF solto na área de drag-and-drop e inicia a extração.
+ * Limpa o destaque visual da área de soltura; a ingestão unificada ocorre no handler global de App.vue.
  */
-async function handleDrop(event: DragEvent): Promise<void> {
-  // Impede abertura direta do PDF pelo navegador e desativa estado de hover
-  event.preventDefault();
+function handleDrop(): void {
   isDropActive.value = false;
-
-  // Extrai o primeiro arquivo arrastado, resolve o caminho nativo no Electron e encaminha para a store
-  const droppedFile = event.dataTransfer?.files?.[0];
-  if (!droppedFile) {
-    return;
-  }
-
-  const resolvedPath = window.extractApi
-    ? window.extractApi.getPathForFile(droppedFile)
-    : droppedFile.name;
-
-  await workspaceStore.ingestPdfFile(droppedFile.name, resolvedPath);
 }
 
 /**
@@ -131,7 +188,7 @@ function handleOpenLogoGallery(): void {
           :size="48"
         />
         <div>
-          <h1 class="brand-heading">Extract</h1>
+          <h1 class="brand-heading">Rowbot</h1>
           <p class="brand-subtitle">
             Extração local de tabelas em PDF com auditoria de E-mail, CPF e Telefone
           </p>
@@ -160,81 +217,71 @@ function handleOpenLogoGallery(): void {
               <li>
                 <div class="cache-path-row">
                   <FolderOpen :size="15" :stroke-width="1.75" />
-                  <span>Cache local:</span>
-                  <code class="mono-data">~/.extract/cache</code>
+                  <span>Dados locais:</span>
+                  <code class="mono-data">AppData\Rowbot\projects</code>
                 </div>
               </li>
             </ul>
             <input
               ref="fileInputRef"
               type="file"
+              multiple
               accept=".pdf,.xlsx,.xls,.csv,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               class="sr-only-input"
               @change="handleFileInputChange"
             />
           </section>
 
-          <section
-            v-if="workspaceStore.recentProjects.length > 0"
-            class="welcome-section"
-            aria-labelledby="projects-heading"
-          >
-            <h2 id="projects-heading" class="section-heading">Projetos Multi-PDF</h2>
-            <ul class="recent-list">
-              <li v-for="proj in workspaceStore.recentProjects" :key="proj.projectId">
+          <section class="welcome-section" aria-labelledby="recent-heading">
+            <h2 id="recent-heading" class="section-heading">Recentes</h2>
+            <ul v-if="unifiedRecentItems.length > 0" class="recent-list">
+              <li
+                v-for="item in unifiedRecentItems"
+                :key="`${item.kind}-${item.id}`"
+                class="recent-row-wrap"
+              >
+                <div
+                  v-if="renamingProjectId === item.id"
+                  class="recent-item recent-item-editing"
+                >
+                  <input
+                    v-model="renamingProjectDraft"
+                    type="text"
+                    class="recent-rename-input"
+                    aria-label="Novo nome do projeto"
+                    @keydown.enter="commitRecentRename(item.id)"
+                    @keydown.escape="cancelRecentRename()"
+                    @blur="commitRecentRename(item.id)"
+                  />
+                </div>
                 <button
+                  v-else
                   type="button"
                   class="recent-item"
-                  @click="workspaceStore.openProject(proj.projectId)"
+                  @click="
+                    item.kind === 'project'
+                      ? workspaceStore.openProject(item.id)
+                      : workspaceStore.openCachedDocument(item.id)
+                  "
+                  @contextmenu.prevent="
+                    item.kind === 'project' ? startRecentRename(item.id, item.name) : undefined
+                  "
                 >
                   <div class="recent-primary">
-                    <span class="recent-name">{{ proj.name }}</span>
-                    <span class="recent-path mono-data">{{ proj.projectDirectoryPath }}</span>
+                    <span class="recent-name">{{ item.name }}</span>
+                    <span class="recent-path mono-data">{{ item.path }}</span>
                   </div>
                   <div class="recent-meta tabular-nums">
                     <span>
-                      {{ proj.fileCount }} arquivo(s) · {{ proj.tableCount }} tabela(s) ·
-                      {{ proj.totalRows }} linhas
+                      {{ item.fileCount }} arquivo(s) · {{ item.tableCount }} tabela(s) ·
+                      {{ item.totalRows }} linhas
                     </span>
-                    <span v-if="proj.totalIssues > 0" class="status-pill status-pill-error">
-                      <AlertCircle :size="12" :stroke-width="2" />
-                      {{ proj.totalIssues }} inconsistência(s)
-                    </span>
-                    <span v-else class="status-pill status-pill-ok">
-                      <CheckCircle2 :size="12" :stroke-width="2" />
-                      Validado
-                    </span>
-                  </div>
-                </button>
-              </li>
-            </ul>
-          </section>
-
-          <section class="welcome-section" aria-labelledby="recent-heading">
-            <h2 id="recent-heading" class="section-heading">Recentes</h2>
-            <ul v-if="workspaceStore.recentEntries.length > 0" class="recent-list">
-              <li
-                v-for="entry in workspaceStore.recentEntries"
-                :key="entry.id"
-                class="recent-row-wrap"
-              >
-                <button
-                  type="button"
-                  class="recent-item"
-                  @click="workspaceStore.openCachedDocument(entry.id)"
-                >
-                  <div class="recent-primary">
-                    <span class="recent-name">{{ entry.fileName }}</span>
-                    <span class="recent-path mono-data">{{ entry.cacheDirectoryPath }}</span>
-                  </div>
-                  <div class="recent-meta tabular-nums">
-                    <span>{{ entry.tableCount }} tabela(s) · {{ entry.totalRows }} linhas</span>
                     <span
-                      v-if="entry.totalIssues > 0"
+                      v-if="item.totalIssues > 0"
                       class="status-pill status-pill-error"
                     >
                       <AlertCircle :size="12" :stroke-width="2" />
-                      {{ entry.totalIssues }} inconsistência(s)
+                      {{ item.totalIssues }} inconsistência(s)
                     </span>
                     <span v-else class="status-pill status-pill-ok">
                       <CheckCircle2 :size="12" :stroke-width="2" />
@@ -244,20 +291,35 @@ function handleOpenLogoGallery(): void {
                 </button>
                 <div class="recent-row-actions">
                   <button
+                    v-if="item.kind === 'project'"
+                    type="button"
+                    class="recent-action-btn"
+                    title="Renomear projeto"
+                    aria-label="Renomear projeto"
+                    @click="startRecentRename(item.id, item.name)"
+                  >
+                    <Pencil :size="13" :stroke-width="1.75" />
+                  </button>
+                  <button
+                    v-if="item.kind === 'legacy'"
                     type="button"
                     class="recent-action-btn"
                     title="Abrir original.pdf"
                     aria-label="Abrir PDF original"
-                    @click="workspaceStore.openOriginalPdf(entry.id)"
+                    @click="workspaceStore.openOriginalPdf(item.id)"
                   >
                     <ExternalLink :size="13" :stroke-width="1.75" />
                   </button>
                   <button
                     type="button"
                     class="recent-action-btn recent-action-danger"
-                    title="Excluir entrada do cache"
-                    aria-label="Excluir entrada do cache"
-                    @click="workspaceStore.deleteCachedEntry(entry.id)"
+                    title="Excluir projeto"
+                    aria-label="Excluir projeto"
+                    @click="
+                      item.kind === 'project'
+                        ? workspaceStore.deleteProject(item.id)
+                        : workspaceStore.deleteCachedEntry(item.id)
+                    "
                   >
                     <Trash2 :size="13" :stroke-width="1.75" />
                   </button>
@@ -265,8 +327,8 @@ function handleOpenLogoGallery(): void {
               </li>
             </ul>
             <p v-else class="empty-recent">
-              Nenhum PDF analisado ainda. Arraste um arquivo ao lado para iniciar o cache em
-              <code class="mono-data">~/.extract/</code>.
+              Nenhum projeto analisado ainda. Arraste um ou mais arquivos ao lado para criar um
+              projeto em <code class="mono-data">~/.extract/projects</code>.
             </p>
           </section>
         </div>
@@ -287,8 +349,9 @@ function handleOpenLogoGallery(): void {
             />
           </div>
           <p class="watermark-hint">
-            Arraste um arquivo <code class="mono-data">.pdf</code>, <code class="mono-data">.xlsx</code> ou
-            <code class="mono-data">.csv</code> para qualquer ponto da janela
+            Arraste um ou mais arquivos <code class="mono-data">.pdf</code>,
+            <code class="mono-data">.xlsx</code> ou <code class="mono-data">.csv</code> para
+            criar um projeto
           </p>
         </div>
       </div>
@@ -681,6 +744,22 @@ function handleOpenLogoGallery(): void {
   text-align: center;
   max-width: 280px;
   line-height: 1.5;
+}
+
+.recent-item-editing {
+  padding: 8px 10px;
+}
+
+.recent-rename-input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid var(--accent-primary);
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
 }
 
 @media (max-width: 860px) {

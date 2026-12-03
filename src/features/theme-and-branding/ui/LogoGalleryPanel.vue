@@ -40,7 +40,7 @@ function handleCloseGallery(): void {
     :open="themeStore.logoGalleryOpen"
     title="Tema e Logo"
     subtitle="Clique diretamente na versão escura ou clara da cor desejada para aplicar na hora."
-    aria-label="Tema e opções de logo do Extract"
+    aria-label="Tema e opções de logo do Rowbot"
     width="470px"
     close-label="Fechar painel de tema e logo"
     @close="handleCloseGallery"
