@@ -13,8 +13,8 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release-windows:
-    name: Build, Assinatura e Release Windows (Rowbot)
+  build-and-release-msix:
+    name: Build e Release MSIX/AppX (Rowbot)
     runs-on: windows-latest
 
     steps:
@@ -39,29 +39,20 @@ jobs:
       - name: Compilar renderer e Electron
         run: npm run build:all
 
-      - name: Gerar instalador de validação (Pull Request)
+      - name: Gerar pacote MSIX/AppX de validação (Pull Request)
         if: github.event_name == 'pull_request'
-        env:
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run dist:win
 
-      - name: Enviar instalador como artifact de validação
+      - name: Enviar pacote MSIX/AppX como artifact
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: rowbot-windows-installer
-          path: |
-            release/*.exe
-            release/*.appx
-            release/*.blockmap
-            release/latest.yml
+          name: rowbot-windows-msix
+          path: release/*.appx
           if-no-files-found: error
 
       - name: Gerar e publicar Release no GitHub (push na main)
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run dist:win:publish

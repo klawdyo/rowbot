@@ -16,16 +16,10 @@ asar: true
 
 win:
   target:
-    - target: nsis
-      arch:
-        - x64
     - target: appx
       arch:
         - x64
   icon: assets/logos/rowbot-icon-lime-dark.png
-  artifactName: Rowbot-Setup-${version}.${ext}
-  requestedExecutionLevel: asInvoker
-  signAndEditExecutable: true
 
 appx:
   applicationId: Rowbot
@@ -37,16 +31,6 @@ appx:
   languages:
     - pt-BR
     - en-US
-
-nsis:
-  oneClick: false
-  perMachine: false
-  allowElevation: false
-  allowToChangeInstallationDirectory: true
-  createDesktopShortcut: true
-  createStartMenuShortcut: true
-  shortcutName: Rowbot
-  uninstallDisplayName: Rowbot
 
 publish:
   - provider: github
