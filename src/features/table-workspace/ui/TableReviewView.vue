@@ -883,7 +883,12 @@ function handleOpenExport(): void {
 }
 
 .data-row:hover td {
-  background-color: var(--bg-surface);
+  background-color: var(--bg-surface-hover);
+}
+
+.data-row:hover .cell-index,
+.data-row:hover .cell-page {
+  color: var(--text-primary);
 }
 
 .data-grid tbody td {

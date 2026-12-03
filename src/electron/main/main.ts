@@ -2,9 +2,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell } from 'electron';
 import { AgyCliRunnerAdapter } from '../../features/agent-chat/adapters/agy-cli-runner.adapter';
-import type { IAgentDescriptor } from '../../features/agent-chat/domain/agent-chat.interface';
+import { RunAgentToolLoopUseCase } from '../../features/agent-chat/application/run-agent-tool-loop.use-case';
+import type {
+  IAgentDescriptor,
+  IAgentToolContinuation,
+} from '../../features/agent-chat/domain/agent-chat.interface';
 import { ActiveWorkspaceStateService } from '../../features/agent-tools/application/active-workspace-state.service';
 import { createFullToolRegistry } from '../../features/agent-tools/application/default-tools-catalog.factory';
+import { ExecuteAgentToolUseCase } from '../../features/agent-tools/application/execute-agent-tool.use-case';
 import { HomeDirectoryCacheAdapter } from '../../features/cache-storage/adapters/home-directory-cache.adapter';
 import { NodeFilesystemAdapter } from '../../features/machine-tools/adapters/node-filesystem.adapter';
 import { SafeShellCommandAdapter } from '../../features/machine-tools/adapters/safe-shell-command.adapter';
@@ -142,6 +147,12 @@ function registerExtractIpcHandlers(): void {
     {
       webSearch: new FetchWebSearchAdapter(),
     },
+  );
+  const executeAgentToolUseCase = new ExecuteAgentToolUseCase(toolRegistry, permissionPolicy);
+  const runAgentToolLoopUseCase = new RunAgentToolLoopUseCase(
+    toolRegistry,
+    executeAgentToolUseCase,
+    agentRunner,
   );
 
   // Sincroniza tema claro/escuro e paleta da logo com o titleBarOverlay e ícone nativo do Electron
@@ -322,11 +333,27 @@ function registerExtractIpcHandlers(): void {
     return agentRunner.discoverInstalledAgents();
   });
 
-  // Executa comando do usuário via CLI `agy --dangerously-skip-permissions` sobre a tabela ativa autorizada
+  // Executa comando do usuário via CLI `agy --dangerously-skip-permissions` com loop JSON estruturado de ferramentas
   ipcMain.handle(
     'extract:run-agent-command',
-    async (_event, agent: IAgentDescriptor, prompt: string, activeTable: IExtractedTable) => {
-      return agentRunner.runTableCommand(agent, prompt, activeTable);
+    async (
+      _event,
+      agent: IAgentDescriptor,
+      prompt: string,
+      activeTable: IExtractedTable,
+      options?: { projectId?: string; continuation?: IAgentToolContinuation },
+    ) => {
+      if (activeWorkspaceState.getActiveDocument()) {
+        activeWorkspaceState.setActiveTableId(activeTable.id);
+      }
+      return runAgentToolLoopUseCase.execute({
+        agent,
+        prompt,
+        activeTable,
+        projectId: options?.projectId,
+        continuation: options?.continuation,
+        getUpdatedTable: () => activeWorkspaceState.getActiveTable(),
+      });
     },
   );
 

@@ -1,6 +1,6 @@
 # T15 — Ferramentas de Máquina Local, Sistema de Arquivos e Extração em Lote
 
-- **Status**: Parcial — ferramentas e testes entregues; lacunas de segurança, progresso e cobertura
+- **Status**: Concluída (v0.30.0) — proteção de loop de symlinks e suíte TDD completa (`fs.list_directory`, `fs.find_files`, `fs.search_in_files`, `fs.stat_file`, shell e lote)
 - **Dependências**: `T05`, `T11`, `T12`, `T13`
 - **Especificações**: `.specs/03-pdf-extraction-heuristics.md`, `.specs/09-agent-tools-permissions-and-help.md`
 

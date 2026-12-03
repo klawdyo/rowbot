@@ -1,7 +1,8 @@
 import type { IExtractBridge } from '../../electron/preload/extract-bridge.interface';
 import type {
   IAgentDescriptor,
-  IAgentTablePatchSummary,
+  IAgentTableCommandResponse,
+  IAgentToolContinuation,
 } from '../../features/agent-chat/domain/agent-chat.interface';
 import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
 import type {
@@ -191,10 +192,18 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
     agent: IAgentDescriptor,
     prompt: string,
     activeTable: IExtractedTable,
-  ): Promise<{ reply: string; patch?: IAgentTablePatchSummary }> {
+    options?: { projectId?: string; continuation?: IAgentToolContinuation },
+  ): Promise<IAgentTableCommandResponse> {
+    // Remove proxies reativos do Vue antes de enviar objetos pelo canal IPC do Electron
     const plainTable = JSON.parse(JSON.stringify(activeTable)) as IExtractedTable;
     const plainAgent = JSON.parse(JSON.stringify(agent)) as IAgentDescriptor;
-    return this.bridge.runAgentTableCommand(plainAgent, prompt, plainTable);
+    const plainOptions = options
+      ? (JSON.parse(JSON.stringify(options)) as {
+          projectId?: string;
+          continuation?: IAgentToolContinuation;
+        })
+      : undefined;
+    return this.bridge.runAgentTableCommand(plainAgent, prompt, plainTable, plainOptions);
   }
 
   /**

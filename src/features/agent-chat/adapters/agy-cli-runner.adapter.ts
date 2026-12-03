@@ -7,7 +7,7 @@ import type {
   IAgentDescriptor,
   IAgentTablePatchSummary,
 } from '../domain/agent-chat.interface';
-import type { IAgentRunnerPort } from '../ports/agent-runner.port.interface';
+import type { IAgentPromptTurnOptions, IAgentRunnerPort } from '../ports/agent-runner.port.interface';
 
 /**
  * Faz o parsing da saída de `agy agents` convertendo cada linha válida em um descritor de agente customizado.
@@ -80,18 +80,59 @@ export function buildAgyCliArgs(
   agent: IAgentDescriptor,
   prompt: string,
   workDir?: string,
+  outputFormat: 'text' | 'stream-json' = 'text',
 ): string[] {
   // Garante presença obrigatória da flag de permissão configurada nas regras pétreas
   const flags = agent.cliFlags.includes('--dangerously-skip-permissions')
     ? [...agent.cliFlags]
     : ['--dangerously-skip-permissions', ...agent.cliFlags];
 
-  const args = [...flags, '--print', '--output-format', 'text'];
+  const args = [...flags, '--print', '--output-format', outputFormat];
   if (workDir) {
     args.push('--add-dir', workDir);
   }
   args.push(prompt);
   return args;
+}
+
+/**
+ * Extrai texto útil de uma linha emitida pelo `agy --output-format stream-json` com fallback para texto puro.
+ */
+export function parseAgyStreamJsonLine(line: string): string {
+  const trimmed = line.trim();
+  if (!trimmed) {
+    return '';
+  }
+
+  // Tenta interpretar evento JSON linha a linha buscando campos usuais de streaming
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      text?: unknown;
+      content?: unknown;
+      delta?: { text?: unknown; content?: unknown } | string;
+    };
+    if (typeof parsed.text === 'string') {
+      return parsed.text;
+    }
+    if (typeof parsed.content === 'string') {
+      return parsed.content;
+    }
+    if (typeof parsed.delta === 'string') {
+      return parsed.delta;
+    }
+    if (parsed.delta && typeof parsed.delta === 'object') {
+      if (typeof parsed.delta.text === 'string') {
+        return parsed.delta.text;
+      }
+      if (typeof parsed.delta.content === 'string') {
+        return parsed.delta.content;
+      }
+    }
+    return '';
+  } catch {
+    // Quando a linha não é JSON, preserva o texto original
+    return trimmed;
+  }
 }
 
 /**
@@ -147,15 +188,22 @@ export function extractPatchFromAgentReply(
 }
 
 /**
- * Executa um comando da CLI `agy` via spawn sem shell inseguro, capturando stdout/stderr com timeout.
+ * Executa um comando da CLI `agy` via spawn sem shell inseguro, capturando stdout/stderr com timeout e cancelamento.
  */
 function execAgyProcess(
   executable: string,
   args: string[],
   cwd: string,
   timeoutMs: number,
+  options?: { onChunk?: (chunk: string) => void; signal?: AbortSignal },
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   return new Promise((resolve, reject) => {
+    // Rejeita imediatamente se o chamador já tiver cancelado a execução
+    if (options?.signal?.aborted) {
+      reject(new Error('Execução cancelada pelo usuário.'));
+      return;
+    }
+
     const child = spawn(executable, args, {
       cwd,
       windowsHide: true,
@@ -164,24 +212,68 @@ function execAgyProcess(
 
     let stdout = '';
     let stderr = '';
+    let settled = false;
+
+    const cleanupSignal = (): void => {
+      options?.signal?.removeEventListener('abort', onAbort);
+    };
+
+    const onAbort = (): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      child.kill();
+      cleanupSignal();
+      reject(new Error('Execução cancelada pelo usuário.'));
+    };
+
+    options?.signal?.addEventListener('abort', onAbort, { once: true });
 
     const timer = setTimeout(() => {
+      if (settled) {
+        return;
+      }
+      settled = true;
       child.kill();
+      cleanupSignal();
       reject(new Error(`Tempo limite excedido ao executar ${executable} (${timeoutMs}ms).`));
     }, timeoutMs);
 
     child.stdout.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString('utf-8');
+      const text = chunk.toString('utf-8');
+      stdout += text;
+      options?.onChunk?.(text);
     });
     child.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk.toString('utf-8');
     });
-    child.on('error', (error) => {
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
       clearTimeout(timer);
+      cleanupSignal();
+      // Fornece mensagem amigável quando o binário agy não está instalado no PATH
+      if (error.code === 'ENOENT') {
+        reject(
+          new Error(
+            `CLI '${executable}' não encontrada no PATH da máquina. Instale o Antigravity CLI ou ajuste o PATH.`,
+          ),
+        );
+        return;
+      }
       reject(error);
     });
     child.on('close', (code) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
       clearTimeout(timer);
+      cleanupSignal();
       resolve({ stdout, stderr, exitCode: code ?? 0 });
     });
   });
@@ -253,5 +345,51 @@ export class AgyCliRunnerAdapter implements IAgentRunnerPort {
     const patch = extractPatchFromAgentReply(reply, activeTable);
 
     return { reply, patch };
+  }
+
+  /**
+   * Executa um turno arbitrário do protocolo estruturado via `agy` com suporte a streaming e cancelamento.
+   */
+  public async runPromptTurn(
+    agent: IAgentDescriptor,
+    prompt: string,
+    activeTable: IExtractedTable,
+    options: IAgentPromptTurnOptions = {},
+  ): Promise<string> {
+    // Prepara diretório isolado e grava o snapshot da tabela ativa para consulta pelo agente
+    const targetDir =
+      options.workDir ?? path.join(os.homedir(), '.extract', 'agent-workdir', activeTable.id);
+    await mkdir(targetDir, { recursive: true });
+    const snapshotPath = path.join(targetDir, 'table-input.json');
+    await writeFile(snapshotPath, JSON.stringify(activeTable, null, 2), 'utf-8');
+
+    const format = options.outputFormat ?? 'text';
+    const args = buildAgyCliArgs(agent, prompt, targetDir, format);
+    let streamedText = '';
+
+    // Executa o processo filho repassando chunks parciais quando streaming estiver habilitado
+    const result = await execAgyProcess(this.executable, args, targetDir, 120000, {
+      signal: options.signal,
+      onChunk: (rawChunk) => {
+        if (format === 'stream-json') {
+          const parsedPieces = rawChunk
+            .split(/\r?\n/)
+            .map((line) => parseAgyStreamJsonLine(line))
+            .filter(Boolean);
+          const joined = parsedPieces.join('');
+          if (joined) {
+            streamedText += joined;
+            options.onChunk?.(joined);
+          }
+          return;
+        }
+        options.onChunk?.(rawChunk);
+      },
+    });
+
+    if (format === 'stream-json' && streamedText.trim()) {
+      return streamedText.trim();
+    }
+    return (result.stdout || result.stderr).trim() || 'Comando concluído pelo agente.';
   }
 }

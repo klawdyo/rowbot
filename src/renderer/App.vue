@@ -546,7 +546,7 @@ async function handleToggleHelpDrawer(): Promise<void> {
 }
 
 .project-tab:hover {
-  background-color: var(--bg-sidebar);
+  background-color: var(--bg-surface);
   color: var(--text-primary);
 }
 

@@ -1,6 +1,7 @@
 import type {
   IAgentDescriptor,
-  IAgentTablePatchSummary,
+  IAgentTableCommandResponse,
+  IAgentToolContinuation,
 } from '../../features/agent-chat/domain/agent-chat.interface';
 import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
 import type {
@@ -63,7 +64,8 @@ export interface IExtractBridge {
     agent: IAgentDescriptor,
     prompt: string,
     activeTable: IExtractedTable,
-  ): Promise<{ reply: string; patch?: IAgentTablePatchSummary }>;
+    options?: { projectId?: string; continuation?: IAgentToolContinuation },
+  ): Promise<IAgentTableCommandResponse>;
   listPermissions(projectId?: string): Promise<IPermissionSnapshot>;
   grantPermissions(
     permissionKeys: string[],

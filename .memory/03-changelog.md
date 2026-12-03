@@ -45,8 +45,9 @@ Todos os commits abaixo foram feitos em 2026-12-01 (histórico completo: `git lo
 | 0.26.1 | `6d0e9ad` | fix | Chat inicia fechado e só aparece com projeto aberto; Welcome centralizada e discreta sem fluxo de trabalho |
 | 0.27.0 | `15afcae` | feat | T13: decomposição recursiva de `$(...)`/crases/`%VAR%`/`$env:` e `isSensitiveShellKey` |
 | 0.28.0 | `9e8c5c3` | feat | T16: proteção SSRF, bloqueio de PII em `web.search` e testes de erro HTTP/offline |
-| 0.29.0 | — | feat | T21: persistência de `exportPreferences` por tabela em `working-state.json` |
+| 0.29.0 | `c1fcb25` | feat | T21: persistência de `exportPreferences` por tabela em `working-state.json` |
+| 0.30.0 | — | feat | T09/T12/T13/T15: loop JSON estruturado `agy` ↔ ferramentas, streaming/cancelamento, cartão de permissão com retomada automática e confirmação sensível, proteção symlink e suíte `fs.*` |
 
 ## Progressão dos testes
 
-`0.13.0`: 19 → `0.14.0`: 21 → `0.15.0`: 23 → `0.16.0`: 25 → `0.17.0`: 26 → `0.18.0`: 27 → `0.19.0`: 28 → `0.20.0`/`0.20.2`: **29** → `0.21.0`: **34** → `0.22.0`: **35** → `0.23.0`: **38** → `0.24.0`: **39** → `0.25.0`/`0.26.1`: **43** → `0.27.0`: **44** → `0.28.0`: **45** → `0.29.0`: **46** (18 arquivos).
+`0.13.0`: 19 → `0.14.0`: 21 → `0.15.0`: 23 → `0.16.0`: 25 → `0.17.0`: 26 → `0.18.0`: 27 → `0.19.0`: 28 → `0.20.0`/`0.20.2`: **29** → `0.21.0`: **34** → `0.22.0`: **35** → `0.23.0`: **38** → `0.24.0`: **39** → `0.25.0`/`0.26.1`: **43** → `0.27.0`: **44** → `0.28.0`: **45** → `0.29.0`: **46** → `0.30.0`: **50** (19 arquivos).

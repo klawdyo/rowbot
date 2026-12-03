@@ -131,4 +131,78 @@ describe('Machine FS, Coarse Shell & Batch Folder PDF Extraction Tools (T15)', (
     expect(singleResult.data?.projects[0].name).toBe('Consolidado Turmas');
     expect(singleResult.data?.projects[0].fileCount).toBe(2);
   });
+
+  it('cobre fs.list_directory, fs.find_files recursivo com filtro, fs.search_in_files e fs.stat_file sob permissão', async () => {
+    const rootTmp = await mkdtemp(path.join(os.tmpdir(), 'extract-fs-'));
+    const homeDir = path.join(rootTmp, 'extract-home');
+    const nestedDir = path.join(rootTmp, 'docs', '2026');
+    tempDirs.push(rootTmp);
+
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(nestedDir, { recursive: true });
+    await writeFile(path.join(rootTmp, 'readme.txt'), 'Resumo geral', 'utf-8');
+    await writeFile(path.join(nestedDir, 'relatorio-ifrn.txt'), 'Turma de Sistemas 2026', 'utf-8');
+    await writeFile(path.join(nestedDir, 'planilha.csv'), 'Nome;CPF\nAna;52998224725', 'utf-8');
+
+    const projectRepo = new HomeDirectoryProjectAdapter(homeDir);
+    const permissionPolicy = new PermissionPolicyService(
+      new HomeDirectoryPermissionAdapter(homeDir),
+      projectRepo,
+    );
+    const registry = new ToolRegistryService();
+    registerMachineAndBatchTools(registry, {
+      filesystem: new NodeFilesystemAdapter(),
+      shell: new SafeShellCommandAdapter(),
+      pdfExtractUseCase: new ExtractPdfTablesUseCase(new PdfjsReaderAdapter()),
+      projectRepository: projectRepo,
+    });
+    const executor = new ExecuteAgentToolUseCase(registry, permissionPolicy);
+
+    // Exige permissão para fs.list_directory antes da execução
+    const blockedList = await executor.execute('fs.list_directory', { directoryPath: rootTmp });
+    expect(blockedList.status).toBe('permission-required');
+
+    await permissionPolicy.grantPermissions(
+      ['fs.list_directory', 'fs.find_files', 'fs.search_in_files', 'fs.stat_file'],
+      'machine',
+    );
+
+    const listRes = await executor.execute<Array<{ name: string; isDirectory: boolean }>>(
+      'fs.list_directory',
+      { directoryPath: rootTmp },
+    );
+    expect(listRes.ok).toBe(true);
+    expect(listRes.data?.some((e) => e.name === 'docs' && e.isDirectory)).toBe(true);
+    expect(listRes.data?.some((e) => e.name === 'readme.txt' && !e.isDirectory)).toBe(true);
+
+    // Busca recursiva filtrando por extensão .txt e trecho de nome
+    const findRes = await executor.execute<string[]>('fs.find_files', {
+      directoryPath: rootTmp,
+      recursive: true,
+      extension: 'txt',
+      nameContains: 'ifrn',
+    });
+    expect(findRes.ok).toBe(true);
+    expect(findRes.data).toHaveLength(1);
+    expect(findRes.data?.[0]).toContain('relatorio-ifrn.txt');
+
+    // Pesquisa textual em arquivos
+    const searchRes = await executor.execute<Array<{ filePath: string; lineNumber: number }>>(
+      'fs.search_in_files',
+      { directoryPath: rootTmp, query: 'Sistemas 2026', extension: 'txt' },
+    );
+    expect(searchRes.ok).toBe(true);
+    expect(searchRes.data).toHaveLength(1);
+    expect(searchRes.data?.[0].lineNumber).toBe(1);
+
+    // Consulta metadados via fs.stat_file
+    const statRes = await executor.execute<{ exists: boolean; sizeBytes: number; isDirectory: boolean }>(
+      'fs.stat_file',
+      { targetPath: path.join(nestedDir, 'planilha.csv') },
+    );
+    expect(statRes.ok).toBe(true);
+    expect(statRes.data?.exists).toBe(true);
+    expect(statRes.data?.isDirectory).toBe(false);
+    expect((statRes.data?.sizeBytes ?? 0) > 0).toBe(true);
+  });
 });

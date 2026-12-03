@@ -8,6 +8,8 @@ import type { PermissionDecision } from '../../permissions/domain/permission-rul
 import { useWorkspaceStore } from '../../table-workspace/store/use-workspace-store';
 import type {
   IAgentDescriptor,
+  IAgentTableCommandResponse,
+  IAgentToolContinuation,
   IChatMessage,
   IToolPermissionPromptState,
 } from '../domain/agent-chat.interface';
@@ -27,6 +29,14 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
   const isSending = ref<boolean>(false);
   const draftPrompt = ref<string>('');
   const messages = ref<IChatMessage[]>([]);
+  const pendingContinuations = new Map<
+    string,
+    {
+      agent: IAgentDescriptor;
+      activeTable: IExtractedTable;
+      continuation: IAgentToolContinuation;
+    }
+  >();
 
   /**
    * Alterna entre expandir e recolher o painel inferior de chat.
@@ -229,6 +239,54 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
   }
 
   /**
+   * Processa a resposta do loop de ferramentas: abre cartão de permissão quando pausado ou exibe a resposta final.
+   */
+  function handleAgentLoopResponse(
+    agent: IAgentDescriptor,
+    activeTable: IExtractedTable,
+    response: IAgentTableCommandResponse,
+  ): void {
+    // Quando uma ferramenta exige aprovação crua, guarda o estado de continuação e exibe o cartão
+    if (response.permissionRequest) {
+      if (response.continuation) {
+        pendingContinuations.set(response.permissionRequest.requestId, {
+          agent,
+          activeTable,
+          continuation: response.continuation,
+        });
+      }
+      pushToolPermissionPrompt(response.permissionRequest);
+      return;
+    }
+
+    const fallbackSteps = [
+      {
+        id: `st-c1-${Date.now()}`,
+        label: `Executado via ${agent.label} (--dangerously-skip-permissions)`,
+        status: 'done' as const,
+        scope: 'cloud' as const,
+      },
+      {
+        id: `st-c2-${Date.now()}`,
+        label: response.patch
+          ? `Patch gerado com ${response.patch.updatedCells.length} sugestão(ões) de correção`
+          : 'Análise concluída sem alterações pendentes',
+        status: 'done' as const,
+        scope: 'cloud' as const,
+      },
+    ];
+
+    messages.value.push({
+      id: `ast-cloud-${Date.now()}`,
+      role: 'assistant',
+      timestamp: formatCurrentTime(),
+      steps: response.steps && response.steps.length > 0 ? response.steps : fallbackSteps,
+      content: response.reply,
+      patch: response.patch,
+    });
+  }
+
+  /**
    * Autoriza o envio à nuvem para uma solicitação pendente e executa o comando no agente selecionado.
    */
   async function approveCloudConsent(
@@ -248,37 +306,16 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
       );
     }
 
+    const workspaceStore = useWorkspaceStore();
     isSending.value = true;
     try {
       const response = await getAppGateway().runAgentTableCommand(
         selectedAgent.value,
         consentMsg.consentRequest.originalPrompt,
         activeTable,
+        { projectId: workspaceStore.activeDocumentId ?? undefined },
       );
-
-      messages.value.push({
-        id: `ast-cloud-${Date.now()}`,
-        role: 'assistant',
-        timestamp: formatCurrentTime(),
-        steps: [
-          {
-            id: `st-c1-${Date.now()}`,
-            label: `Executado via ${selectedAgent.value.label} (--dangerously-skip-permissions)`,
-            status: 'done',
-            scope: 'cloud',
-          },
-          {
-            id: `st-c2-${Date.now()}`,
-            label: response.patch
-              ? `Patch gerado com ${response.patch.updatedCells.length} sugestão(ões) de correção`
-              : 'Análise concluída sem alterações pendentes',
-            status: 'done',
-            scope: 'cloud',
-          },
-        ],
-        content: response.reply,
-        patch: response.patch,
-      });
+      handleAgentLoopResponse(selectedAgent.value, activeTable, response);
     } finally {
       isSending.value = false;
     }
@@ -349,6 +386,7 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
 
     // Caso o usuário negue, encerra a etapa como cancelada sem conceder nenhuma chave
     if (decision === 'deny') {
+      pendingContinuations.delete(requestId);
       targetMsg.permissionPrompt.status = 'denied';
       if (targetMsg.steps) {
         targetMsg.steps = targetMsg.steps.map((step) =>
@@ -384,6 +422,27 @@ export const useAgentChatStore = defineStore('agent-chat', () => {
       );
     }
     targetMsg.content = `Permissão concedida (${scopeLabel}) para ${targetMsg.permissionPrompt.permissionKeys.join(', ')}.`;
+
+    // Retoma automaticamente o loop do agente quando houver uma continuação pendente vinculada ao pedido
+    const pending = pendingContinuations.get(requestId);
+    if (pending) {
+      pendingContinuations.delete(requestId);
+      isSending.value = true;
+      try {
+        const nextResponse = await getAppGateway().runAgentTableCommand(
+          pending.agent,
+          pending.continuation.originalPrompt,
+          pending.activeTable,
+          {
+            projectId: pending.continuation.projectId,
+            continuation: pending.continuation,
+          },
+        );
+        handleAgentLoopResponse(pending.agent, pending.activeTable, nextResponse);
+      } finally {
+        isSending.value = false;
+      }
+    }
   }
 
   /**

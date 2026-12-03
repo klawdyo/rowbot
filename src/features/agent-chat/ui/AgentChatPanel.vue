@@ -407,6 +407,12 @@ function handleStartResize(event: MouseEvent): void {
                   <code class="mono-data">{{ msg.permissionPrompt.permissionKeys.join(', ') }}</code> ·
                   Ação: <code class="mono-data">{{ msg.permissionPrompt.previewAction }}</code>
                 </p>
+                <p
+                  v-if="msg.permissionPrompt.requiresReinforcedConfirmation"
+                  class="consent-details"
+                >
+                  <strong>Atenção:</strong> comando ou interpretador sensível na raiz — revise os argumentos antes de autorizar.
+                </p>
               </div>
               <div class="permission-actions">
                 <button
@@ -652,8 +658,8 @@ function handleStartResize(event: MouseEvent): void {
 }
 
 .agent-option:hover {
-  background-color: var(--bg-surface);
-  border-color: var(--border-subtle);
+  background-color: var(--bg-surface-hover);
+  border-color: var(--border-strong);
 }
 
 .agent-option-main {

@@ -62,8 +62,8 @@ function exposeExtractBridge(): void {
     discoverInstalledAgents() {
       return ipcRenderer.invoke('extract:discover-agents');
     },
-    runAgentTableCommand(agent, prompt, activeTable) {
-      return ipcRenderer.invoke('extract:run-agent-command', agent, prompt, activeTable);
+    runAgentTableCommand(agent, prompt, activeTable, options) {
+      return ipcRenderer.invoke('extract:run-agent-command', agent, prompt, activeTable, options);
     },
     listPermissions(projectId) {
       return ipcRenderer.invoke('extract:list-permissions', projectId);

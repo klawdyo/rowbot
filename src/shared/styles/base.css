@@ -24,10 +24,10 @@ body,
   accent-color: var(--accent-primary);
 }
 
-/* Seleção textual alinhada à paleta ativa */
+/* Seleção textual com alto contraste alinhada à paleta ativa */
 ::selection {
-  background-color: var(--accent-soft);
-  color: var(--text-primary);
+  background-color: var(--selection-bg);
+  color: var(--selection-text);
 }
 
 /* Foco visível acessível em todos os controles interativos */

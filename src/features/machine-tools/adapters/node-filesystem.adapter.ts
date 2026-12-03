@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   IFileSearchHit,
@@ -67,13 +67,23 @@ export class NodeFilesystemAdapter implements ILocalFilesystemPort {
       : '';
     const nameNeedle = (options?.nameContains ?? '').trim().toLowerCase();
     const collected: string[] = [];
+    const visitedDirs = new Set<string>();
 
     /**
-     * Percorre diretórios respeitando profundidade máxima para evitar travamentos em árvores extensas.
+     * Percorre diretórios respeitando profundidade máxima e evitando ciclos de links simbólicos.
      */
     async function walk(currentDir: string, depth: number): Promise<void> {
+      const canonicalDir = await realpath(currentDir).catch(() => currentDir);
+      if (visitedDirs.has(canonicalDir)) {
+        return;
+      }
+      visitedDirs.add(canonicalDir);
+
       const dirEntries = await readdir(currentDir, { withFileTypes: true });
       for (const entry of dirEntries) {
+        if (entry.isSymbolicLink()) {
+          continue;
+        }
         const fullPath = path.join(currentDir, entry.name);
         if (entry.isDirectory()) {
           if (recursive && depth < maxDepth && !entry.name.startsWith('.')) {

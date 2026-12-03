@@ -1,6 +1,6 @@
 # T09 — Integração com Antigravity CLI (`agy`) no Painel Inferior
 
-- **Status**: Parcial — descoberta e execução pontual entregues; streaming e cancelamento pendentes
+- **Status**: Concluída (v0.30.0) — descoberta, `runPromptTurn`, `--output-format stream-json`, cancelamento (`AbortSignal`) e tratamento `ENOENT` entregues
 - **Dependências**: `T04`, `T07`
 - **Especificações**: `.specs/07-antigravity-agent-chat.md`
 

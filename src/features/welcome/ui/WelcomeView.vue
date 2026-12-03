@@ -437,7 +437,7 @@ function handleOpenLogoGallery(): void {
   width: 26px;
   height: 26px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: 4px;
   background: var(--bg-surface);
   color: var(--text-muted);
   cursor: pointer;
@@ -445,12 +445,12 @@ function handleOpenLogoGallery(): void {
 
 .recent-action-btn:hover {
   color: var(--text-primary);
-  background: var(--bg-hover);
+  background: var(--bg-surface-hover);
 }
 
 .recent-action-danger:hover {
-  color: var(--status-error);
-  border-color: var(--status-error);
+  color: var(--status-error-text);
+  border-color: var(--status-error-border);
 }
 
 .recent-item {
@@ -467,7 +467,7 @@ function handleOpenLogoGallery(): void {
 }
 
 .recent-item:hover {
-  background-color: var(--bg-surface);
+  background-color: var(--bg-surface-hover);
   border-color: var(--border-subtle);
 }
 

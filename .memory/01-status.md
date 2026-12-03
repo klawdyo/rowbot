@@ -1,16 +1,15 @@
-# Status Atual — Extract (`v0.29.0`, 2026-12-01)
+# Status Atual — Extract (`v0.30.0`, 2026-12-03)
 
 ## Resumo em uma frase
 
-O fluxo **arrastar PDF → tabelas extraídas e auditadas → `.xlsx`** funciona de ponta a ponta; o workbench Vue/Electron, o chat com `agy`, as 24 ferramentas, as permissões cruas e o Índice de Ajuda existem — mas **o modelo ainda não consegue chamar as ferramentas** (o motor, o catálogo e o cartão de permissão não estão ligados ao chat).
+O fluxo **arrastar PDF/Excel/CSV → tabelas extraídas e auditadas → `.xlsx`**, os projetos multi-PDF em `~/.extract/`, o chat com `agy` conectado ao **loop JSON estruturado das 24 ferramentas**, o cartão interativo de permissão crua com retomada automática e o Índice de Ajuda estão completos e integrados.
 
 ## Verificação automatizada (última execução)
 
-- `npm run typecheck` (`vue-tsc --noEmit`): sem erros.
-- `npm test`: **46 testes em 18 arquivos** passando.
-- `npm run build:all`: renderer (`dist/`) e Electron (`dist-electron/main.mjs`, `preload.cjs`) compilam.
-- `impeccable detect`: 0 achados bloqueantes.
-- Não verificado: execução do app **Electron real** após T11–T17 (a inspeção visual foi feita no preview web com `PreviewAppGatewayAdapter`); handlers IPC novos não têm teste.
+- `npm.cmd run typecheck` (`vue-tsc --noEmit`): sem erros.
+- `npm.cmd test`: **50 testes em 19 arquivos** passando.
+- `npm.cmd run build:all`: renderer (`dist/`) e Electron (`dist-electron/main.mjs`, `preload.cjs`) compilam.
+- Não verificado nesta sessão: execução interativa do app **Electron real** (`T10`) e empacotamento/instalador.
 
 ## Estado por tarefa
 
@@ -24,19 +23,19 @@ O fluxo **arrastar PDF → tabelas extraídas e auditadas → `.xlsx`** funciona
 | T06 Validação | Parcial | Falta suíte de bordas e `ValidateTableColumnsUseCase` |
 | T07 Cache | Parcial | Falta excluir entrada e abrir `original.pdf` |
 | T08 Exportação | Concluída | `.xlsx` apenas (cabeçalho, colunas, multi-aba) |
-| T09 Bridge `agy` | Parcial | Falta streaming, cancelamento, schema do patch |
-| T11 Projetos multi-PDF | Parcial | Welcome/Title Bar não leem `projects/` |
-| T12 Registro/motor | Parcial | Modelo não recebe nem chama ferramentas |
-| T13 Permissões | Parcial | Cartão não é disparado; extrator vulnerável a `$(...)` |
-| T14 Ferramentas tabela/cache | Parcial | No Main, tabela ativa é stub |
-| T15 Máquina/lote | Parcial | Sem allowlist de shell; lote não visível na UI |
-| T16 Web | Parcial | Sem proteção SSRF/PII; faltam testes de erro |
+| T09 Bridge `agy` | Concluída | Descoberta, `runPromptTurn`, `--output-format stream-json`, cancelamento e `ENOENT` |
+| T11 Projetos multi-PDF | Concluída | Unificação `listProjects`/`openProject` no gateway, store e WelcomeView |
+| T12 Registro/motor | Concluída | Loop JSON estruturado (`RunAgentToolLoopUseCase`) conectado ao chat e IPC |
+| T13 Permissões | Concluída | Cartão no chat com retomada automática e confirmação reforçada para comandos sensíveis |
+| T14 Ferramentas tabela/cache | Concluída | 16 ferramentas locais ligadas ao `ActiveWorkspaceStateService` no Main |
+| T15 Máquina/lote | Concluída | Proteção de loop de symlinks e suíte TDD completa (`fs.*`, shell, lote) |
+| T16 Web | Concluída | Proteção SSRF, bloqueio de PII em `web.search` e testes de erro HTTP/offline |
 | T17 Ajuda | Concluída | Reverificar visual; atualizar `DESIGN.md` |
 | T18 Polimento UI | Concluída | Usuário deve confirmar hover nativo no Windows |
-| T19 Centralização/Animações/Toasts | Pendente | Drawer unificado animado, centralização UI, animações chat/processo, toasts e export só da aba |
-| T20 Importar Excel/CSV | Pendente | Porta única `ITabularFileReaderPort` com adaptadores PDF, Excel (aba→tabela, só dados) e CSV |
-| T21 Preferências Export | Pendente | Persistir colunas, ordem, cabeçalho e filtro da exportação por tabela em `working-state.json` |
-| T10 E2E | Em andamento | Falta E2E Electron real e empacotamento |
+| T19 Centralização/Animações/Toasts | Concluída | `BaseDrawer.vue`, `ToastStack.vue`, animações no chat e export só da aba |
+| T20 Importar Excel/CSV | Concluída | Porta única `ITabularFileReaderPort` com adaptadores PDF, Excel e CSV |
+| T21 Preferências Export | Concluída | Persistência de `exportPreferences` por tabela em `working-state.json` |
+| T10 E2E | Em andamento | Falta E2E Electron real (`npm.cmd run app`), `/impeccable` final e empacotamento |
 
 Detalhes e checklists em cada `.tasks/NN-*.md` (seção **Status Consolidado**).
 

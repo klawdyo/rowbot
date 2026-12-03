@@ -4,7 +4,8 @@ import {
 } from '../../features/data-validation/domain/validation-br.service';
 import type {
   IAgentDescriptor,
-  IAgentTablePatchSummary,
+  IAgentTableCommandResponse,
+  IAgentToolContinuation,
 } from '../../features/agent-chat/domain/agent-chat.interface';
 import { buildDefaultToolsCatalogDescriptors } from '../../features/agent-tools/application/default-tools-catalog.factory';
 import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
@@ -601,7 +602,8 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
     agent: IAgentDescriptor,
     prompt: string,
     activeTable: IExtractedTable,
-  ): Promise<{ reply: string; patch?: IAgentTablePatchSummary }> {
+    _options?: { projectId?: string; continuation?: IAgentToolContinuation },
+  ): Promise<IAgentTableCommandResponse> {
     // Identifica células inconsistentes atuais para propor uma correção demonstrativa verificável pelo validation-br
     const updatedCells: Array<{ rowId: string; columnId: string; nextValue: string }> = [];
 

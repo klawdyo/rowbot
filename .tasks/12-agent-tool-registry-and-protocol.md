@@ -1,6 +1,6 @@
 # T12 — Catálogo de Ferramentas do Modelo (Tool Registry) e Protocolo com `agy`
 
-- **Status**: Parcial — registro e motor entregues; protocolo com `agy` não conectado
+- **Status**: Concluída (v0.30.0) — loop JSON estruturado `agy` ↔ ferramentas conectado ao chat e IPC
 - **Dependências**: `T09`, `T11`
 - **Especificações**: `.specs/02-architecture-and-features.md`, `.specs/07-antigravity-agent-chat.md`, `.specs/09-agent-tools-permissions-and-help.md`
 

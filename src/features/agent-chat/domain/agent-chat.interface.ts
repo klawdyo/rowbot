@@ -59,7 +59,48 @@ export interface IToolPermissionPromptState {
   permissionKeys: string[];
   previewAction: string;
   projectId?: string;
+  requiresReinforcedConfirmation?: boolean;
   status: 'pending' | 'once' | 'project' | 'machine' | 'denied';
+}
+
+/**
+ * Descreve uma chamada estruturada de ferramenta emitida pelo modelo no protocolo JSON.
+ */
+export interface IAgentToolCallPayload {
+  toolId: string;
+  args: Record<string, unknown>;
+  thought?: string;
+}
+
+/**
+ * Mantém o estado serializável necessário para retomar o loop após aprovação de permissão crua no chat.
+ */
+export interface IAgentToolContinuation {
+  originalPrompt: string;
+  projectId?: string;
+  transcript: Array<{ role: 'assistant' | 'tool'; content: string }>;
+  steps: IChatExecutionStep[];
+  pendingToolCall: IAgentToolCallPayload;
+}
+
+/**
+ * Resposta completa do comando do agente, incluindo cadeia de execução, permissão pendente ou patch final.
+ */
+export interface IAgentTableCommandResponse {
+  reply: string;
+  patch?: IAgentTablePatchSummary;
+  steps?: IChatExecutionStep[];
+  updatedTable?: import('../../pdf-extraction/domain/extracted-table.interface').IExtractedTable;
+  permissionRequest?: {
+    requestId: string;
+    toolId: string;
+    toolTitle: string;
+    permissionKeys: string[];
+    previewAction: string;
+    projectId?: string;
+    requiresReinforcedConfirmation?: boolean;
+  };
+  continuation?: IAgentToolContinuation;
 }
 
 /**

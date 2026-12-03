@@ -5,6 +5,7 @@ import {
   extractPatchFromAgentReply,
   parseAgyAgentsOutput,
   parseAgyModelsOutput,
+  parseAgyStreamJsonLine,
 } from '../adapters/agy-cli-runner.adapter';
 
 describe('AgyCliRunnerAdapter (agy --dangerously-skip-permissions)', () => {
@@ -55,5 +56,22 @@ describe('AgyCliRunnerAdapter (agy --dangerously-skip-permissions)', () => {
     const patch = extractPatchFromAgentReply(reply, table);
     expect(patch?.updatedCells).toHaveLength(1);
     expect(patch?.updatedCells[0].nextValue).toBe('ana@ifrn.edu.br');
+  });
+
+  it('monta argumentos com stream-json quando solicitado e extrai texto de eventos stream-json', () => {
+    const models = parseAgyModelsOutput('gemini-4-neon-high\tGemini 4 Neon (High)');
+    const args = buildAgyCliArgs(
+      models[0],
+      'Analisar',
+      'C:\\Users\\demo\\.extract',
+      'stream-json',
+    );
+    expect(args).toContain('--output-format');
+    expect(args).toContain('stream-json');
+
+    // Testa parsing de eventos JSON por linha emitidos em streaming
+    expect(parseAgyStreamJsonLine('{"type":"delta","text":"Olá "}')).toBe('Olá ');
+    expect(parseAgyStreamJsonLine('{"type":"result","content":"mundo"}')).toBe('mundo');
+    expect(parseAgyStreamJsonLine('texto simples sem json')).toBe('texto simples sem json');
   });
 });
