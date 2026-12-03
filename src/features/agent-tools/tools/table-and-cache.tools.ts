@@ -1,6 +1,11 @@
 import type { SemanticColumnType } from '../../data-validation/domain/cell-validation-issue.interface';
 import type { ColumnFormatMode } from '../../data-validation/domain/column-format-mode.interface';
+import { applyComputedColumnTransform } from '../../data-validation/domain/computed-column-transform.service';
 import { applyDeterministicFormatToColumn } from '../../data-validation/domain/deterministic-column-formatter.service';
+import {
+  addColumnToTable,
+  type ColumnInsertPosition,
+} from '../../data-validation/domain/table-column-operations.service';
 import { auditTableColumns } from '../../data-validation/domain/validation-br.service';
 import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-table.interface';
 import type { HeuristicProfile } from '../../pdf-extraction/domain/pdf-token.interface';
@@ -465,6 +470,144 @@ export function registerTableAndCacheTools(
         summary: `${appliedCount} célula(s) atualizada(s) e reauditadas (${table.issues.length} inconsistência(s) restante(s)).`,
         stepLabel: `table.update_cells (${appliedCount} célula(s))`,
         data: { appliedCount, remainingIssues: table.issues.length },
+      };
+    },
+  });
+
+  // 8b. Aplicação de função determinística de exibição (Value Object) sem enviar linhas à nuvem
+  registry.register<{ targetColumnId: string; expression: string; description?: string }>({
+    id: 'table.apply_computed_transform',
+    title: 'Aplicar função de exibição (Value Object)',
+    category: 'table',
+    privacy: 'local-only',
+    description:
+      'Executa uma expressão JavaScript pura localmente sobre cada linha (usando row["colId"] e num(val)) para calcular a exibição da coluna alvo preservando o valor original intacto.',
+    requiresPermission: false,
+    permissionKeyHint: 'Execução local automática',
+    parameters: [
+      { name: 'targetColumnId', type: 'string', required: true, description: 'ID ou nome da coluna que receberá a exibição computada.' },
+      { name: 'expression', type: 'string', required: true, description: 'Expressão JS usando row["colId"] ou row["Header"] e num(val), ex.: num(row["col-4"]) >= 75 ? "aprovado" : "reprovado".' },
+      { name: 'description', type: 'string', required: false, description: 'Descrição legível da regra aplicada.' },
+    ],
+    examplePrompts: ['Colocar "aprovado" se Freq. (%) >= 75 e "reprovado" se < 75'],
+    execute: async (args) => {
+      const table = deps.getActiveTable();
+      if (!table) {
+        return { ok: false, status: 'error', summary: 'Nenhuma tabela ativa.', stepLabel: 'Tabela ausente' };
+      }
+      const targetColumn = findColumnByIdOrHeader(table, args.targetColumnId);
+      if (!targetColumn) {
+        return {
+          ok: false,
+          status: 'error',
+          summary: `Coluna "${args.targetColumnId}" não encontrada.`,
+          stepLabel: 'Coluna não encontrada',
+        };
+      }
+
+      const result = applyComputedColumnTransform(
+        table,
+        targetColumn.id,
+        String(args.expression ?? ''),
+        args.description,
+      );
+      await deps.saveActiveTable(table);
+
+      return {
+        ok: true,
+        status: 'executed',
+        summary: `Regra aplicada em "${targetColumn.header}": ${result.appliedCount} linha(s) transformada(s), ${result.failedRows.length} falha(s).`,
+        stepLabel: `table.apply_computed_transform (${result.appliedCount} linha(s), ${result.failedRows.length} falha(s))`,
+        data: result,
+      };
+    },
+  });
+
+  // 8d. Criação determinística de nova coluna na posição desejada (início, fim, antes, depois ou índice)
+  registry.register<{
+    header: string;
+    position?: ColumnInsertPosition;
+    referenceColumnId?: string;
+    index?: number;
+    semanticType?: SemanticColumnType;
+    defaultValue?: string;
+  }>({
+    id: 'table.add_column',
+    title: 'Criar nova coluna na tabela',
+    category: 'table',
+    privacy: 'local-only',
+    description:
+      'Adiciona uma nova coluna no início, no fim, antes/depois de outra coluna ou em um índice específico, sem precisar ler os valores das linhas.',
+    requiresPermission: false,
+    permissionKeyHint: 'Execução local automática',
+    parameters: [
+      { name: 'header', type: 'string', required: true, description: 'Nome/cabeçalho da nova coluna.' },
+      { name: 'position', type: 'string', required: false, description: 'Posição: start, end, before, after ou index (padrão end).' },
+      { name: 'referenceColumnId', type: 'string', required: false, description: 'ID ou nome da coluna de referência para before/after.' },
+      { name: 'index', type: 'number', required: false, description: 'Índice 0-based quando position="index".' },
+      { name: 'semanticType', type: 'string', required: false, description: 'Tipo semântico inicial (generic, numeric, name, email, cpf, phone).' },
+      { name: 'defaultValue', type: 'string', required: false, description: 'Valor padrão inicial das células.' },
+    ],
+    examplePrompts: ['Criar coluna Status após Freq. (%)'],
+    execute: async (args) => {
+      const table = deps.getActiveTable();
+      if (!table) {
+        return { ok: false, status: 'error', summary: 'Nenhuma tabela ativa.', stepLabel: 'Tabela ausente' };
+      }
+
+      const created = addColumnToTable(table, {
+        header: String(args.header ?? 'Nova coluna'),
+        position: (args.position ?? 'end') as ColumnInsertPosition,
+        referenceColumnId: args.referenceColumnId,
+        index: args.index,
+        semanticType: args.semanticType,
+        defaultValue: args.defaultValue,
+      });
+      await deps.saveActiveTable(table);
+
+      return {
+        ok: true,
+        status: 'executed',
+        summary: `Coluna "${created.header}" (${created.id}) criada na posição solicitada.`,
+        stepLabel: `table.add_column ("${created.header}")`,
+        data: { columnId: created.id, header: created.header, totalColumns: table.columns.length },
+      };
+    },
+  });
+
+  // 8c. Leitura paginada sob demanda de linhas da tabela quando o modelo precisar inspecionar valores
+  registry.register<{ offset?: number; limit?: number }>({
+    id: 'table.get_rows',
+    title: 'Ler linhas da tabela sob demanda',
+    category: 'table',
+    privacy: 'local-only',
+    description:
+      'Retorna as linhas reais da tabela ativa (paginadas por offset/limit) apenas quando o modelo precisar inspecionar valores concretos.',
+    requiresPermission: false,
+    permissionKeyHint: 'Execução local automática',
+    parameters: [
+      { name: 'offset', type: 'number', required: false, description: 'Índice inicial (padrão 0).' },
+      { name: 'limit', type: 'number', required: false, description: 'Quantidade máxima de linhas (padrão 50).' },
+    ],
+    examplePrompts: ['Ler as primeiras 20 linhas da tabela'],
+    execute: async (args) => {
+      const table = deps.getActiveTable();
+      if (!table) {
+        return { ok: false, status: 'error', summary: 'Nenhuma tabela ativa.', stepLabel: 'Tabela ausente' };
+      }
+      const offset = Math.max(0, Number(args.offset ?? 0) || 0);
+      const limit = Math.min(200, Math.max(1, Number(args.limit ?? 50) || 50));
+      const slice = table.rows.slice(offset, offset + limit);
+      return {
+        ok: true,
+        status: 'executed',
+        summary: `${slice.length} linha(s) lida(s) (offset ${offset}, total ${table.rows.length}).`,
+        stepLabel: `table.get_rows (${slice.length} linha(s))`,
+        data: {
+          totalRows: table.rows.length,
+          columns: table.columns.map((c) => ({ id: c.id, header: c.header, semanticType: c.semanticType })),
+          rows: slice.map((r) => ({ id: r.id, cells: r.cells })),
+        },
       };
     },
   });

@@ -140,4 +140,24 @@ describe('validation-br.service', () => {
     const reaudited = useCase.reauditTable(classified);
     expect(reaudited.issues).toHaveLength(0);
   });
+
+  it('detects PT-BR numeric columns (e.g. Freq. %), normalizes internal dot and displays comma', () => {
+    const freqClassification = classifyColumnSemanticType('Freq. (%)', [
+      '96,46',
+      '86,76',
+      '93,13',
+      '79,03',
+    ]);
+    expect(freqClassification.semanticType).toBe('numeric');
+
+    // Matrículas longas não devem ser confundidas com números decimais
+    const matriculaClassification = classifyColumnSemanticType('Matrícula', [
+      '20231053050004',
+      '20231053050012',
+    ]);
+    expect(matriculaClassification.semanticType).toBe('generic');
+
+    expect(validateCellValue('r1', 'c1', 'numeric', '96.46')).toBeNull();
+    expect(validateCellValue('r1', 'c1', 'numeric', 'abc')?.code).toBe('INVALID_NUMBER');
+  });
 });

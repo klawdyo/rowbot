@@ -1,7 +1,7 @@
 {
-  "name": "extract",
-  "version": "0.30.0",
-  "description": "Aplicativo desktop Electron + Vue para extracao e auditoria de tabelas em PDF",
+  "name": "rowbot",
+  "version": "0.31.0",
+  "description": "Aplicativo desktop Electron + Vue (Rowbot) para extracao e auditoria de tabelas em PDF",
   "main": "dist-electron/main.mjs",
   "scripts": {
     "test": "vitest run",
@@ -12,14 +12,20 @@
     "extract": "tsx src/cli/extract-pdf-to-xlsx.ts",
     "build:electron": "node scripts/build-electron.mjs",
     "build:all": "npm run build && npm run build:electron",
-    "app": "npm run build:all && electron ."
+    "app": "npm run build:all && electron .",
+    "dist:win": "npm run build:all && electron-builder --win --publish never",
+    "dist:win:publish": "npm run build:all && electron-builder --win --publish always"
   },
   "keywords": [],
   "type": "module",
   "private": "true",
   "dependencies": {
     "@lucide/vue": "^1.85.0",
+    "date-br": "^0.0.4",
+    "dompurify": "^3.5.1",
+    "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
+    "marked": "^18.4.0",
     "pdfjs-dist": "^6.5.438",
     "pinia": "^4.1.0",
     "validation-br": "^2.2.0",
@@ -28,8 +34,10 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.0.11",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vue/test-utils": "^2.6.0",
     "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "happy-dom": "^21.0.4",
     "pdf-lib": "^1.17.1",
     "tsx": "^4.23.15",

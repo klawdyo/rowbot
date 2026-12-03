@@ -13,6 +13,8 @@ export interface ITableColumn {
   semanticType: SemanticColumnType;
   confidence: number;
   displayFormat?: ColumnFormatMode;
+  computedDisplayExpression?: string;
+  computedDisplayDescription?: string;
 }
 
 /**
@@ -22,6 +24,7 @@ export interface ITableRow {
   id: string;
   sourcePage: number;
   cells: Record<string, string>;
+  computedDisplayCells?: Record<string, string>;
 }
 
 /**

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -32,6 +32,11 @@ const exportStore = useExportStore();
 const editingKey = ref<string | null>(null);
 const editingDraft = ref<string>('');
 const selectedProfile = ref<'standard' | 'dense-columns' | 'loose-alignment'>('standard');
+const tableTabContextMenu = ref<{ tableId: string; currentName: string; x: number; y: number } | null>(
+  null,
+);
+const renamingTableTabId = ref<string | null>(null);
+const renamingTableTabDraft = ref<string>('');
 
 /**
  * Conta quantas inconsistências existem atualmente em uma coluna específica da tabela ativa.
@@ -123,6 +128,103 @@ function handleOpenExport(): void {
   }
   exportStore.openDrawerForTable(workspaceStore.activeTable);
 }
+
+/**
+ * Fecha o menu de contexto das abas de tabela.
+ */
+function closeTableTabContextMenu(): void {
+  tableTabContextMenu.value = null;
+  columnHeaderContextMenu.value = null;
+}
+
+const columnHeaderContextMenu = ref<{ columnId: string; x: number; y: number } | null>(null);
+
+/**
+ * Abre o menu de contexto ao clicar com o botão direito no cabeçalho de uma coluna.
+ */
+function openColumnHeaderContextMenu(columnId: string, event: MouseEvent): void {
+  event.preventDefault();
+  tableTabContextMenu.value = null;
+  columnHeaderContextMenu.value = {
+    columnId,
+    x: event.clientX,
+    y: event.clientY,
+  };
+}
+
+/**
+ * Insere uma nova coluna determinística antes ou depois da coluna clicada.
+ */
+function handleInsertColumnRelative(position: 'before' | 'after'): void {
+  const menu = columnHeaderContextMenu.value;
+  if (!menu) {
+    return;
+  }
+  const totalCols = workspaceStore.activeTable?.columns.length ?? 0;
+  workspaceStore.addColumn({
+    header: `Coluna ${totalCols + 1}`,
+    position,
+    referenceColumnId: menu.columnId,
+  });
+  columnHeaderContextMenu.value = null;
+}
+
+/**
+ * Abre o menu de contexto ao clicar com o botão direito em uma aba de tabela.
+ */
+function openTableTabContextMenu(tableId: string, currentName: string, event: MouseEvent): void {
+  event.preventDefault();
+  tableTabContextMenu.value = {
+    tableId,
+    currentName,
+    x: event.clientX,
+    y: event.clientY,
+  };
+}
+
+/**
+ * Inicia a renomeação inline do nome da tabela diretamente na aba.
+ */
+async function startTableTabRename(tableId: string, currentName: string): Promise<void> {
+  closeTableTabContextMenu();
+  renamingTableTabId.value = tableId;
+  renamingTableTabDraft.value = currentName;
+  await nextTick();
+  const input = document.querySelector<HTMLInputElement>('.table-tab-rename-input');
+  input?.focus();
+  input?.select();
+}
+
+/**
+ * Confirma a renomeação da tabela na aba e persiste no projeto.
+ */
+function commitTableTabRename(tableId: string): void {
+  if (renamingTableTabId.value !== tableId) {
+    return;
+  }
+  const nextName = renamingTableTabDraft.value.trim();
+  renamingTableTabId.value = null;
+  renamingTableTabDraft.value = '';
+  if (nextName) {
+    workspaceStore.renameTable(tableId, nextName);
+  }
+}
+
+/**
+ * Cancela a renomeação inline da aba de tabela.
+ */
+function cancelTableTabRename(): void {
+  renamingTableTabId.value = null;
+  renamingTableTabDraft.value = '';
+}
+
+onMounted(() => {
+  window.addEventListener('click', closeTableTabContextMenu);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('click', closeTableTabContextMenu);
+});
 </script>
 
 <template>
@@ -140,6 +242,7 @@ function handleOpenExport(): void {
         @click="workspaceStore.selectTable(table.id)"
         @keydown.enter="workspaceStore.selectTable(table.id)"
         @auxclick="handleTableTabMiddleClick(table.id, $event)"
+        @contextmenu="openTableTabContextMenu(table.id, table.name, $event)"
       >
         <span
           class="tab-status-dot"
@@ -151,7 +254,18 @@ function handleOpenExport(): void {
           "
         />
         <Table2 :size="13" :stroke-width="1.75" />
-        <span class="tab-label">{{ table.name }}</span>
+        <input
+          v-if="renamingTableTabId === table.id"
+          v-model="renamingTableTabDraft"
+          type="text"
+          class="table-tab-rename-input"
+          aria-label="Novo nome da tabela"
+          @click.stop
+          @keydown.enter.stop="commitTableTabRename(table.id)"
+          @keydown.escape.stop="cancelTableTabRename()"
+          @blur="commitTableTabRename(table.id)"
+        />
+        <span v-else class="tab-label">{{ table.name }}</span>
         <span class="tab-pages tabular-nums">p.{{ table.pageRange.start }}–{{ table.pageRange.end }}</span>
         <span
           v-if="table.issues.length > 0"
@@ -307,6 +421,7 @@ function handleOpenExport(): void {
                   'has-column-issues': countIssuesInColumn(column.id) > 0,
                   'is-semantic-column': column.semanticType !== 'generic',
                 }"
+                @contextmenu.prevent="openColumnHeaderContextMenu(column.id, $event)"
               >
                 <div class="header-top-row">
                   <span class="header-name">{{ column.header }}</span>
@@ -349,6 +464,9 @@ function handleOpenExport(): void {
                   >
                     <option value="generic">Texto</option>
                     <option value="name">Nome</option>
+                    <option value="numeric">Número</option>
+                    <option value="date">Data</option>
+                    <option value="datetime">Data/Hora</option>
                     <option value="email">E-mail</option>
                     <option value="cpf">CPF</option>
                     <option value="phone">Telefone</option>
@@ -395,7 +513,12 @@ function handleOpenExport(): void {
                 class="cell-data"
                 :class="{
                   'is-invalid': Boolean(getCellIssue(row.id, column.id)),
-                  'tabular-nums': column.semanticType === 'cpf' || column.semanticType === 'phone',
+                  'tabular-nums':
+                    column.semanticType === 'cpf' ||
+                    column.semanticType === 'phone' ||
+                    column.semanticType === 'numeric' ||
+                    column.semanticType === 'date' ||
+                    column.semanticType === 'datetime',
                 }"
                 :title="
                   getCellIssue(row.id, column.id)?.message ??
@@ -416,19 +539,26 @@ function handleOpenExport(): void {
                 <div v-else class="cell-content">
                   <span class="cell-value">
                     {{
-                      formatCellForDisplay(
-                        column.semanticType,
-                        column.displayFormat,
-                        row.cells[column.id] ?? '',
-                      ) || '—'
+                      row.computedDisplayCells?.[column.id] ??
+                        (formatCellForDisplay(
+                          column.semanticType,
+                          column.displayFormat,
+                          row.cells[column.id] ?? '',
+                        ) ||
+                          '—')
                     }}
                   </span>
                   <span
                     v-if="getCellIssue(row.id, column.id)"
                     class="cell-error-tag"
+                    :title="getCellIssue(row.id, column.id)?.message"
                   >
                     <AlertTriangle :size="12" :stroke-width="2" />
-                    <span>{{ formatSemanticLabel(column.semanticType) }} inválido</span>
+                    <span>{{
+                      getCellIssue(row.id, column.id)?.code === 'COMPUTED_RULE_ERROR'
+                        ? 'Erro na regra'
+                        : `${formatSemanticLabel(column.semanticType)} inválido`
+                    }}</span>
                   </span>
                 </div>
               </td>
@@ -443,6 +573,63 @@ function handleOpenExport(): void {
         </table>
       </div>
     </template>
+
+    <!-- Menu de contexto (botão direito) nos cabeçalhos das colunas -->
+    <div
+      v-if="columnHeaderContextMenu"
+      class="table-tab-context-menu"
+      :style="{ left: `${columnHeaderContextMenu.x}px`, top: `${columnHeaderContextMenu.y}px` }"
+      role="menu"
+      @click.stop
+    >
+      <button
+        type="button"
+        class="table-tab-context-item"
+        role="menuitem"
+        @click="handleInsertColumnRelative('before')"
+      >
+        Adicionar coluna antes
+      </button>
+      <button
+        type="button"
+        class="table-tab-context-item"
+        role="menuitem"
+        @click="handleInsertColumnRelative('after')"
+      >
+        Adicionar coluna depois
+      </button>
+    </div>
+
+    <!-- Menu de contexto (botão direito) das abas de tabela -->
+    <div
+      v-if="tableTabContextMenu"
+      class="table-tab-context-menu"
+      :style="{ left: `${tableTabContextMenu.x}px`, top: `${tableTabContextMenu.y}px` }"
+      role="menu"
+      @click.stop
+    >
+      <button
+        type="button"
+        class="table-tab-context-item"
+        role="menuitem"
+        @click="
+          startTableTabRename(tableTabContextMenu.tableId, tableTabContextMenu.currentName)
+        "
+      >
+        Renomear tabela...
+      </button>
+      <button
+        type="button"
+        class="table-tab-context-item"
+        role="menuitem"
+        @click="
+          workspaceStore.closeTableTab(tableTabContextMenu.tableId);
+          closeTableTabContextMenu();
+        "
+      >
+        Fechar aba
+      </button>
+    </div>
   </div>
 </template>
 
@@ -949,5 +1136,48 @@ function handleOpenExport(): void {
   padding: 36px 16px !important;
   text-align: center;
   color: var(--text-secondary);
+}
+
+.table-tab-rename-input {
+  width: 140px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--accent-primary);
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.table-tab-context-menu {
+  position: fixed;
+  z-index: 120;
+  min-width: 170px;
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-elevated, var(--bg-sidebar));
+  box-shadow: var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.table-tab-context-item {
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.table-tab-context-item:hover {
+  background-color: var(--accent-primary);
+  color: var(--text-inverse, #ffffff);
 }
 </style>

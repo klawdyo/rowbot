@@ -38,6 +38,9 @@ export function buildWorksheetPayload(
   const matrixRows = selectedRows.map((row) =>
     includedColumns.map((col) => {
       const sourceColumn = tableColumnMap.get(col.columnId);
+      if (row.computedDisplayCells?.[col.columnId] !== undefined) {
+        return row.computedDisplayCells[col.columnId];
+      }
       const rawValue = row.cells[col.columnId] ?? '';
       return formatCellForDisplay(
         sourceColumn?.semanticType ?? col.semanticType,

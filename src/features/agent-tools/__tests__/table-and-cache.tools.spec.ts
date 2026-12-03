@@ -299,6 +299,34 @@ describe('Table, Local DB & Cache Deterministic Tools (T14)', () => {
     });
     expect(reprocRes.ok).toBe(true);
     expect(reprocessSpy).toHaveBeenCalledWith('doc-2', 'dense-columns');
+
+    // 8. Criação determinística de coluna, regra computada (Value Object) e leitura paginada sob demanda
+    const addColRes = await executor.execute<{ columnId: string; header: string }>('table.add_column', {
+      header: 'Status',
+      position: 'after',
+      referenceColumnId: 'E-mail',
+      defaultValue: 'pendente',
+    });
+    expect(addColRes.ok).toBe(true);
+    expect(addColRes.data?.header).toBe('Status');
+
+    const computeRes = await executor.execute<{ appliedCount: number; failedRows: unknown[] }>(
+      'table.apply_computed_transform',
+      {
+        targetColumnId: addColRes.data!.columnId,
+        expression: 'row["E-mail"].includes("ifrn") ? "institucional" : "externo"',
+      },
+    );
+    expect(computeRes.ok).toBe(true);
+    expect(computeRes.data?.appliedCount).toBe(3);
+
+    const rowsRes = await executor.execute<{ totalRows: number; rows: unknown[] }>('table.get_rows', {
+      offset: 1,
+      limit: 2,
+    });
+    expect(rowsRes.ok).toBe(true);
+    expect(rowsRes.data?.totalRows).toBe(3);
+    expect(rowsRes.data?.rows).toHaveLength(2);
   });
 
   it('retorna erro amigável quando não há tabela ativa nas ferramentas locais', async () => {

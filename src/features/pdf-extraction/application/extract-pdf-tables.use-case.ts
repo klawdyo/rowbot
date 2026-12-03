@@ -1,4 +1,6 @@
 import { isCPF, isEmail, isPhone } from 'validation-br';
+import { DateBr, DateTimeBr } from '../../data-validation/domain/date-br.value-object';
+import { NumericBr } from '../../data-validation/domain/numeric-br.value-object';
 import {
   auditTableColumns,
   classifyColumnSemanticType,
@@ -83,6 +85,27 @@ function buildClassifiedTable(rawTable: IRawPageTable, tableIndex: number): IExt
     const colId = `col-${colIdx + 1}`;
     const columnValues = rows.map((row) => row.cells[colId] ?? '');
     const classification = classifyColumnSemanticType(header, columnValues);
+    // Normaliza valores de Value Objects (NumericBr, DateBr, DateTimeBr) para representação canônica interna
+    if (
+      classification.semanticType === 'numeric' ||
+      classification.semanticType === 'date' ||
+      classification.semanticType === 'datetime'
+    ) {
+      for (const row of rows) {
+        const rawCell = row.cells[colId] ?? '';
+        try {
+          if (classification.semanticType === 'numeric') {
+            row.cells[colId] = new NumericBr(rawCell).value;
+          } else if (classification.semanticType === 'date') {
+            row.cells[colId] = new DateBr(rawCell).value;
+          } else {
+            row.cells[colId] = new DateTimeBr(rawCell).value;
+          }
+        } catch {
+          // Mantém valor original quando inválido para sinalização na auditoria
+        }
+      }
+    }
     return {
       id: colId,
       header,

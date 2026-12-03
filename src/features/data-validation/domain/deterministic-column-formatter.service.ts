@@ -9,6 +9,8 @@ import type {
   IColumnFormatOption,
   IDeterministicLocalToolPlan,
 } from './column-format-mode.interface';
+import { DateBr, DateTimeBr, type DateFormatMode } from './date-br.value-object';
+import { NumericBr, type NumericFormatMode } from './numeric-br.value-object';
 import { auditTableColumns } from './validation-br.service';
 
 // Partículas e preposições brasileiras preservadas em minúsculas na capitalização de nomes próprios
@@ -132,6 +134,55 @@ export function formatCellDeterministically(
     }
   }
 
+  // Usa o Value-Object NumericBr para projetar números no padrão PT-BR ou ISO
+  if (columnType === 'numeric') {
+    try {
+      const numericObject = new NumericBr(trimmed);
+      const numericMode: NumericFormatMode =
+        mode === 'numeric-ptbr-2' ||
+        mode === 'numeric-percent-br' ||
+        mode === 'numeric-integer' ||
+        mode === 'numeric-iso'
+          ? mode
+          : 'numeric-ptbr';
+      const formatted = numericObject.format(numericMode);
+      return { formatted, changed: formatted !== rawValue, valid: true };
+    } catch {
+      return { formatted: rawValue, changed: false, valid: false };
+    }
+  }
+
+  // Usa o Value-Object DateBr (klawdyo/date-br + fallback inglês/ISO) para datas
+  if (columnType === 'date') {
+    try {
+      const dateObject = new DateBr(trimmed);
+      const dateMode: DateFormatMode =
+        mode === 'date-full-br' || mode === 'date-iso' ? mode : 'date-numeric-br';
+      const formatted = dateObject.format(dateMode);
+      return { formatted, changed: formatted !== rawValue, valid: true };
+    } catch {
+      return { formatted: rawValue, changed: false, valid: false };
+    }
+  }
+
+  // Usa o Value-Object DateTimeBr para datas com hora (completa, sem hora, só hora ou ISO)
+  if (columnType === 'datetime') {
+    try {
+      const dateTimeObject = new DateTimeBr(trimmed);
+      const dtMode: DateFormatMode =
+        mode === 'datetime-full-br' ||
+        mode === 'date-only-br' ||
+        mode === 'time-only' ||
+        mode === 'datetime-iso'
+          ? mode
+          : 'datetime-br';
+      const formatted = dateTimeObject.format(dtMode);
+      return { formatted, changed: formatted !== rawValue, valid: true };
+    } catch {
+      return { formatted: rawValue, changed: false, valid: false };
+    }
+  }
+
   // Para colunas genéricas, apenas normaliza espaços extras se solicitado
   if (mode === 'normalize') {
     const formatted = trimmed.replace(/\s+/g, ' ');
@@ -149,8 +200,17 @@ export function formatCellForDisplay(
   displayFormat: ColumnFormatMode | undefined,
   rawInternalValue: string,
 ): string {
-  // Sem modo configurado ou em modo original, exibe o valor interno diretamente
+  // Para colunas numéricas, data e data/hora em modo original, projeta pelo Value-Object padrão PT-BR
   if (!displayFormat || displayFormat === 'original') {
+    if (columnType === 'numeric') {
+      return formatCellDeterministically('numeric', 'numeric-ptbr', rawInternalValue).formatted;
+    }
+    if (columnType === 'date') {
+      return formatCellDeterministically('date', 'date-numeric-br', rawInternalValue).formatted;
+    }
+    if (columnType === 'datetime') {
+      return formatCellDeterministically('datetime', 'datetime-br', rawInternalValue).formatted;
+    }
     return rawInternalValue;
   }
 
@@ -189,6 +249,28 @@ export function getColumnFormatOptions(columnType: SemanticColumnType): IColumnF
       return [
         { mode: 'original', label: 'Original', example: 'Valor extraído' },
         { mode: 'title-case-ptbr', label: 'Iniciais maiúsculas', example: 'Maria da Silva' },
+      ];
+    case 'numeric':
+      return [
+        { mode: 'original', label: 'Padrão PT-BR', example: '96,46' },
+        { mode: 'numeric-ptbr-2', label: '2 casas decimais', example: '96,46' },
+        { mode: 'numeric-percent-br', label: 'Percentual (%)', example: '96,46%' },
+        { mode: 'numeric-integer', label: 'Inteiro arredondado', example: '96' },
+        { mode: 'numeric-iso', label: 'Ponto decimal (ISO)', example: '96.46' },
+      ];
+    case 'date':
+      return [
+        { mode: 'original', label: 'Numérica (PT-BR)', example: '03/12/2026' },
+        { mode: 'date-full-br', label: 'Data por extenso', example: '3 de dezembro de 2026' },
+        { mode: 'date-iso', label: 'ISO (YYYY-MM-DD)', example: '2026-12-03' },
+      ];
+    case 'datetime':
+      return [
+        { mode: 'original', label: 'Data e hora (PT-BR)', example: '03/12/2026 14:30' },
+        { mode: 'datetime-full-br', label: 'Completa por extenso', example: '3 de dezembro de 2026, 14:30' },
+        { mode: 'date-only-br', label: 'Somente data (sem hora)', example: '03/12/2026' },
+        { mode: 'time-only', label: 'Somente hora', example: '14:30' },
+        { mode: 'datetime-iso', label: 'ISO (YYYY-MM-DDTHH:mm)', example: '2026-12-03T14:30:00' },
       ];
     default:
       return [];

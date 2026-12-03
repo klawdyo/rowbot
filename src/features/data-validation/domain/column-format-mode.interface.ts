@@ -10,7 +10,20 @@ export type ColumnFormatMode =
   | 'raw'
   | 'redact'
   | 'normalize'
-  | 'title-case-ptbr';
+  | 'title-case-ptbr'
+  | 'numeric-ptbr'
+  | 'numeric-ptbr-2'
+  | 'numeric-percent-br'
+  | 'numeric-integer'
+  | 'numeric-iso'
+  | 'date-numeric-br'
+  | 'date-full-br'
+  | 'date-iso'
+  | 'datetime-br'
+  | 'datetime-full-br'
+  | 'date-only-br'
+  | 'time-only'
+  | 'datetime-iso';
 
 /**
  * Descreve uma opção de formatação local exibida no cabeçalho de uma coluna semântica.

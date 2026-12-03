@@ -3,6 +3,8 @@ import type {
   ICellValidationIssue,
   SemanticColumnType,
 } from './cell-validation-issue.interface';
+import { DateBr, DateTimeBr } from './date-br.value-object';
+import { NumericBr } from './numeric-br.value-object';
 import type {
   ITableColumn,
   ITableRow,
@@ -88,6 +90,51 @@ export function validateCellValue(
         columnType,
         code: 'INVALID_PHONE',
         message: 'Telefone brasileiro inválido (verifique DDD e quantidade de dígitos).',
+        rawValue,
+      };
+    }
+    return null;
+  }
+
+  // Valida número no padrão PT-BR ou internacional usando o Value Object NumericBr
+  if (columnType === 'numeric') {
+    if (!NumericBr.isValid(trimmedValue)) {
+      return {
+        rowId,
+        columnId,
+        columnType,
+        code: 'INVALID_NUMBER',
+        message: 'Valor numérico inválido (esperado número com vírgula ou ponto decimal).',
+        rawValue,
+      };
+    }
+    return null;
+  }
+
+  // Valida data usando o Value Object DateBr (klawdyo/date-br + fallback inglês/ISO)
+  if (columnType === 'date') {
+    if (!DateBr.isValid(trimmedValue)) {
+      return {
+        rowId,
+        columnId,
+        columnType,
+        code: 'INVALID_DATE',
+        message: 'Data inválida (verifique dia, mês e ano no formato PT-BR ou ISO/inglês).',
+        rawValue,
+      };
+    }
+    return null;
+  }
+
+  // Valida data e hora usando o Value Object DateTimeBr
+  if (columnType === 'datetime') {
+    if (!DateTimeBr.isValid(trimmedValue)) {
+      return {
+        rowId,
+        columnId,
+        columnType,
+        code: 'INVALID_DATETIME',
+        message: 'Data/hora inválida (verifique data e horário no formato PT-BR ou ISO/inglês).',
         rawValue,
       };
     }
@@ -215,6 +262,76 @@ export function classifyColumnSemanticType(
     }
   }
 
+  // Identifica coluna de Data ou Data/Hora (via klawdyo/date-br + fallback ISO/inglês)
+  const dateParsedEntries = nonEmptyValues
+    .map((val) => {
+      try {
+        return new DateTimeBr(val);
+      } catch {
+        return null;
+      }
+    })
+    .filter((entry): entry is DateTimeBr => entry !== null);
+  const dateRatio = dateParsedEntries.length / nonEmptyValues.length;
+  const hasDateHeaderHint =
+    normalizedHeader.includes('data') ||
+    normalizedHeader.includes('date') ||
+    normalizedHeader.includes('nasc') ||
+    normalizedHeader.includes('criado') ||
+    normalizedHeader.includes('atualiz') ||
+    normalizedHeader.includes('hora') ||
+    normalizedHeader.includes('emissao') ||
+    normalizedHeader.includes('vencimento');
+
+  if (dateRatio >= 0.7 || (dateRatio >= 0.5 && hasDateHeaderHint)) {
+    const timeRatio =
+      dateParsedEntries.filter((entry) => entry.hasExplicitTime).length / dateParsedEntries.length;
+    const isDateTime =
+      timeRatio >= 0.5 ||
+      normalizedHeader.includes('hora') ||
+      normalizedHeader.includes('timestamp') ||
+      normalizedHeader.includes('datetime');
+    return {
+      semanticType: isDateTime ? 'datetime' : 'date',
+      confidence: Math.min(1, Number(dateRatio.toFixed(2))),
+    };
+  }
+
+  // Identifica coluna numérica (ex.: frequência "96,46", nota, valor), evitando confundir códigos longos como matrícula
+  const isIdentifierHeader =
+    normalizedHeader.includes('matric') ||
+    normalizedHeader.includes('codigo') ||
+    normalizedHeader.includes('cod') ||
+    normalizedHeader.includes('id') ||
+    normalizedHeader.includes('cep');
+  if (!isIdentifierHeader) {
+    const numericMatches = nonEmptyValues.filter((val) => {
+      if (!NumericBr.isValid(val)) {
+        return false;
+      }
+      const hasDecimalOrPercent = /[,.%]/.test(val);
+      const isCompactInteger = /^-?\d{1,6}$/.test(val.trim());
+      return hasDecimalOrPercent || isCompactInteger;
+    });
+    const numericRatio = numericMatches.length / nonEmptyValues.length;
+    const hasDecimalEvidence = nonEmptyValues.some((val) => /[,.]/.test(val));
+    const hasNumericHeaderHint =
+      normalizedHeader.includes('freq') ||
+      normalizedHeader.includes('nota') ||
+      normalizedHeader.includes('media') ||
+      normalizedHeader.includes('valor') ||
+      normalizedHeader.includes('preco') ||
+      normalizedHeader.includes('total') ||
+      normalizedHeader.includes('qtd') ||
+      normalizedHeader.includes('%') ||
+      normalizedHeader.includes('peso') ||
+      normalizedHeader.includes('idade');
+
+    if (numericRatio >= 0.7 && (hasDecimalEvidence || hasNumericHeaderHint)) {
+      return { semanticType: 'numeric', confidence: Math.min(1, Number(numericRatio.toFixed(2))) };
+    }
+  }
+
   // Mantém a coluna como texto genérico quando nenhum tipo semântico atinge confiança suficiente
   return { semanticType: 'generic', confidence: 0 };
 }
@@ -233,6 +350,12 @@ export function formatSemanticLabel(columnType: SemanticColumnType): string {
       return 'CPF';
     case 'phone':
       return 'Telefone';
+    case 'numeric':
+      return 'Número';
+    case 'date':
+      return 'Data';
+    case 'datetime':
+      return 'Data/Hora';
     default:
       return 'Texto';
   }
