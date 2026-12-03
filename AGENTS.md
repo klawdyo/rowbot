@@ -18,6 +18,7 @@ Nenhuma implementação pode violar as regras pétreas abaixo. Todos os detalhes
    - Cada commit `fix:` aumenta o **`patch`** em `+1` (ex.: `0.1.0` → `0.1.1`).
    - Cada commit `feat:` aumenta o **`minor`** em `+1` e **zera o `patch`** (ex.: `0.1.3` → `0.2.0`).
    - **Conferência cronológica obrigatória**: nunca agrupe múltiplos `feat:` sob um único incremento de `minor`; cada `feat:` individual incrementa `minor` em `+1`.
+   - **Commits mínimos e atômicos**: todo commit deve ser o menor possível e atômico, representando um único assunto, tema, correção ou funcionalidade; ao realizar commits, aplique essa regra e exiba sempre ao final a lista dos commits feitos.
    - **NUNCA** faça commits do tipo `breaking change` (`!` ou `BREAKING CHANGE:`). O aplicativo ainda está em fase inicial e não requer retrocompatibilidade.
 4. **Arquitetura e Engenharia de Software**:
    - **TDD** obrigatório (Red → Green → Refactor) em toda regra de negócio, heurística, validador, caso de uso e store.

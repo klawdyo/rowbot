@@ -41,6 +41,7 @@ Este documento consolida as regras **invioláveis** que governam todo o ciclo de
   - Cada commit `fix:` aumenta o **`patch`** em `+1` (`0.2.0` → `0.2.1` → `0.2.2`).
   - Cada commit `feat:` aumenta o **`minor`** em `+1` e **zera o `patch`** (`0.2.2` → `0.3.0`).
   - **Regra cronológica estrita**: nunca agrupe vários `feat:` em um único incremento de `minor`. Cada `feat:` individual no histórico do Git deve corresponder ao seu próprio aumento de `minor` no `package.json`.
+  - **Commits mínimos e atômicos**: todo commit deve ser o menor possível e estritamente atômico, representando apenas um assunto, tema, correção, refatoração ou funcionalidade. Ao executar commits, siga esta regra rigorosamente e sempre apresente ao final a lista dos commits realizados.
   - Commits `docs:`, `chore:`, `test:` e `refactor:` não alteram a versão.
 - **Proibição de `breaking change`**:
   - **NUNCA** utilize `!` após o tipo (`feat!:`) nem o rodapé `BREAKING CHANGE:`.
