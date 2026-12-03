@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-    tags:
-      - 'v*'
   pull_request:
     branches:
       - main
@@ -16,7 +14,7 @@ permissions:
 
 jobs:
   build-and-release-windows:
-    name: Build, Assinatura e Instalador Windows (Rowbot)
+    name: Build, Assinatura e Release Windows (Rowbot)
     runs-on: windows-latest
 
     steps:
@@ -41,15 +39,15 @@ jobs:
       - name: Compilar renderer e Electron
         run: npm run build:all
 
-      - name: Gerar instalador assinado (validação sem publicar)
-        if: "!startsWith(github.ref, 'refs/tags/v')"
+      - name: Gerar instalador de validação (Pull Request)
+        if: github.event_name == 'pull_request'
         env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run dist:win
 
       - name: Enviar instalador como artifact de validação
-        if: "!startsWith(github.ref, 'refs/tags/v')"
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: rowbot-windows-installer
@@ -59,8 +57,8 @@ jobs:
             release/latest.yml
           if-no-files-found: error
 
-      - name: Gerar e publicar instalador assinado no GitHub Releases
-        if: "startsWith(github.ref, 'refs/tags/v')"
+      - name: Gerar e publicar Release no GitHub (push na main)
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
