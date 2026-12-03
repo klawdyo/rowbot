@@ -1,28 +1,81 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Bot,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Cloud,
   Loader2,
   Lock,
+  MessageSquarePlus,
   Send,
   ShieldAlert,
   ShieldOff,
   Terminal,
   Trash2,
-  XCircle,
 } from '@lucide/vue';
 import type { IAgentTablePatchSummary } from '../domain/agent-chat.interface';
+import { renderChatMarkdown } from '../domain/markdown-renderer.service';
 import { useWorkspaceStore } from '../../table-workspace/store/use-workspace-store';
 import { useAgentChatStore } from '../store/use-agent-chat-store';
+import ExecutionStepTree from './ExecutionStepTree.vue';
 
 const chatStore = useAgentChatStore();
 const workspaceStore = useWorkspaceStore();
 const messagesScrollRef = ref<HTMLDivElement | null>(null);
+const agentPickerWrapperRef = ref<HTMLDivElement | null>(null);
+const agentPopoverRef = ref<HTMLDivElement | null>(null);
+const headerConversationsWrapperRef = ref<HTMLDivElement | null>(null);
+const headerConversationsSheetRef = ref<HTMLDivElement | null>(null);
+
+// Move o foco para a sheet de modelos ao abrir para suportar Escape e navegação por teclado
+watch(
+  () => chatStore.agentPickerOpen,
+  async (isOpen) => {
+    if (isOpen) {
+      chatStore.closeConversationsMenu();
+      await nextTick();
+      agentPopoverRef.value?.focus();
+    }
+  },
+);
+
+// Move o foco para a sheet de conversas ao abrir no cabeçalho do painel
+watch(
+  () => chatStore.conversationsMenuOpen,
+  async (isOpen) => {
+    if (isOpen) {
+      chatStore.closeAgentPicker();
+      await nextTick();
+      headerConversationsSheetRef.value?.focus();
+    }
+  },
+);
+
+/**
+ * Fecha as sheets abertas (modelos ou conversas) ao clicar fora de suas áreas.
+ */
+function handleDocumentPointerDown(event: PointerEvent): void {
+  const target = event.target as Node | null;
+  if (!target) {
+    return;
+  }
+  if (chatStore.agentPickerOpen && !agentPickerWrapperRef.value?.contains(target)) {
+    chatStore.closeAgentPicker();
+  }
+  if (chatStore.conversationsMenuOpen && !headerConversationsWrapperRef.value?.contains(target)) {
+    chatStore.closeConversationsMenu();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('pointerdown', handleDocumentPointerDown);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('pointerdown', handleDocumentPointerDown);
+});
 
 /**
  * Rola automaticamente o contêiner de mensagens para exibir integralmente a resposta ou cartão de confirmação mais recente.
@@ -122,6 +175,78 @@ function handleStartResize(event: MouseEvent): void {
           <span>Chat Antigravity</span>
         </button>
 
+        <div ref="headerConversationsWrapperRef" class="header-conversations-wrapper">
+          <button
+            type="button"
+            class="conversation-select-btn"
+            title="Alternar ou criar nova conversa"
+            aria-haspopup="dialog"
+            :aria-expanded="chatStore.conversationsMenuOpen"
+            @click="chatStore.toggleConversationsMenu()"
+          >
+            <span class="conv-btn-title">{{ chatStore.activeConversation.title }}</span>
+            <ChevronDown :size="12" :stroke-width="1.75" />
+          </button>
+
+          <button
+            type="button"
+            class="panel-icon-btn"
+            title="Nova conversa (poupar contexto)"
+            aria-label="Nova conversa"
+            @click="void chatStore.createNewConversation()"
+          >
+            <MessageSquarePlus :size="13" :stroke-width="1.75" />
+          </button>
+
+          <div
+            v-if="chatStore.conversationsMenuOpen"
+            ref="headerConversationsSheetRef"
+            class="header-conversations-sheet"
+            tabindex="-1"
+            role="dialog"
+            aria-label="Conversas do projeto"
+            @keydown.escape.stop="chatStore.closeConversationsMenu()"
+          >
+            <div class="popover-header">
+              <span>Conversas ({{ chatStore.conversations.length }})</span>
+              <button
+                type="button"
+                class="sheet-inline-new-btn"
+                @click="void chatStore.createNewConversation()"
+              >
+                + Nova conversa
+              </button>
+            </div>
+            <ul class="header-conversations-list">
+              <li
+                v-for="conv in chatStore.conversations"
+                :key="conv.id"
+                class="header-conv-row"
+              >
+                <button
+                  type="button"
+                  class="header-conv-item"
+                  :class="{ 'is-active': conv.id === chatStore.activeConversationId }"
+                  @click="chatStore.selectConversation(conv.id)"
+                >
+                  <span class="header-conv-title">{{ conv.title }}</span>
+                  <span class="popover-cmd">{{ conv.messages.length }} msg</span>
+                </button>
+                <button
+                  v-if="chatStore.conversations.length > 1"
+                  type="button"
+                  class="panel-icon-btn"
+                  title="Excluir conversa"
+                  aria-label="Excluir conversa"
+                  @click.stop="chatStore.deleteConversation(conv.id)"
+                >
+                  <Trash2 :size="12" :stroke-width="1.75" />
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+
         <span
           class="cli-flag-badge mono-data"
           title="Execução local via Antigravity CLI com permissões automáticas ativadas"
@@ -138,7 +263,7 @@ function handleStartResize(event: MouseEvent): void {
 
       <div class="header-right">
         <!-- Seletor sob demanda de agentes instalados na máquina -->
-        <div class="agent-picker-wrapper">
+        <div ref="agentPickerWrapperRef" class="agent-picker-wrapper">
           <button
             type="button"
             class="agent-select-btn"
@@ -160,17 +285,25 @@ function handleStartResize(event: MouseEvent): void {
 
           <div
             v-if="chatStore.agentPickerOpen"
+            ref="agentPopoverRef"
             class="agent-popover"
+            tabindex="-1"
             role="listbox"
             aria-label="Agentes instalados detectados pelo agy"
+            @keydown.escape.stop="chatStore.closeAgentPicker()"
           >
             <div class="popover-header">
               <span>Agentes detectados na máquina</span>
               <span class="mono-data popover-cmd">agy agents / models</span>
             </div>
 
-            <div v-if="chatStore.isDiscoveringAgents" class="popover-state">
-              Consultando agentes instalados via <code class="mono-data">agy</code>...
+            <div v-if="chatStore.isDiscoveringAgents" class="popover-state popover-loading" role="status">
+              <Loader2 :size="15" :stroke-width="2" class="extract-spin" />
+              <span>Consultando agentes instalados via <code class="mono-data">agy</code>...</span>
+            </div>
+
+            <div v-else-if="chatStore.availableAgents.length === 0" class="popover-state">
+              Nenhum agente ou modelo encontrado via <code class="mono-data">agy</code>.
             </div>
 
             <ul v-else class="agent-option-list">
@@ -295,99 +428,110 @@ function handleStartResize(event: MouseEvent): void {
           </button>
         </div>
 
-        <!-- Turnos da conversa com separação clara: Sistema (centro), Usuário (direita), Cadeia + Modelo (esquerda) -->
-        <div
-          v-for="msg in chatStore.messages"
-          :key="msg.id"
-          class="chat-turn"
-          :class="`turn-${msg.role}`"
-        >
-          <!-- Aviso de sistema: pílula discreta centralizada -->
-          <div v-if="msg.role === 'system'" class="system-pill">
-            <span>{{ msg.content }}</span>
-            <span class="tabular-nums">{{ msg.timestamp }}</span>
-          </div>
-
-          <!-- Mensagem do usuário: balão alinhado à direita (padrão Antigravity) -->
-          <div v-else-if="msg.role === 'user'" class="user-bubble">
-            <p class="user-text">{{ msg.content }}</p>
-            <span class="bubble-time tabular-nums">{{ msg.timestamp }}</span>
-          </div>
-
-          <!-- Turno do modelo / ferramentas: cadeia de pensamento acima + resposta limpa à esquerda -->
-          <div v-else class="assistant-turn">
-            <div v-if="msg.steps && msg.steps.length > 0" class="thought-chain">
-              <div
-                v-for="step in msg.steps"
-                :key="step.id"
-                class="thought-step"
-                :class="`step-${step.status}`"
-              >
-                <CheckCircle2
-                  v-if="step.status === 'done'"
-                  :size="13"
-                  :stroke-width="2"
-                  class="step-icon-ok"
-                />
-                <ShieldAlert
-                  v-else-if="step.status === 'blocked'"
-                  :size="13"
-                  :stroke-width="2"
-                  class="step-icon-warn"
-                />
-                <XCircle
-                  v-else
-                  :size="13"
-                  :stroke-width="2"
-                  class="step-icon-cancel"
-                />
-                <span class="step-label">{{ step.label }}</span>
-                <span class="step-scope" :class="`scope-${step.scope}`">
-                  {{ step.scope === 'local' ? 'Local' : 'Nuvem' }}
-                </span>
-              </div>
+        <!-- Turnos da conversa com separação clara e animação suave de chegada -->
+        <TransitionGroup name="chat-turn-arrive" tag="div" class="chat-turns-list">
+          <div
+            v-for="msg in chatStore.messages"
+            :key="msg.id"
+            class="chat-turn"
+            :class="`turn-${msg.role}`"
+          >
+            <!-- Aviso de sistema: pílula discreta centralizada -->
+            <div v-if="msg.role === 'system'" class="system-pill">
+              <span>{{ msg.content }}</span>
+              <span class="tabular-nums">{{ msg.timestamp }}</span>
             </div>
 
-            <p class="assistant-prose">{{ msg.content }}</p>
+            <!-- Mensagem do usuário: balão alinhado à direita (padrão Antigravity) -->
+            <div v-else-if="msg.role === 'user'" class="user-bubble">
+              <div class="user-text markdown-body" v-html="renderChatMarkdown(msg.content)" />
+              <span class="bubble-time tabular-nums">{{ msg.timestamp }}</span>
+            </div>
 
-            <!-- Cartão explícito de consentimento antes de enviar PII para a nuvem -->
-            <div
-              v-if="msg.consentRequest && msg.consentRequest.status === 'pending'"
-              class="consent-card"
-              role="alert"
-            >
-              <div class="consent-info">
-                <div class="consent-title-row">
-                  <ShieldAlert :size="15" :stroke-width="2" class="consent-icon" />
-                  <strong>Confirmar envio de dados sensíveis para a nuvem?</strong>
+            <!-- Turno do modelo / ferramentas: árvore expansível acima + resposta limpa à esquerda -->
+            <div v-else class="assistant-turn">
+              <ExecutionStepTree v-if="msg.steps && msg.steps.length > 0" :steps="msg.steps" />
+
+              <div
+                v-if="msg.content"
+                class="assistant-prose markdown-body"
+                v-html="renderChatMarkdown(msg.content)"
+              />
+
+              <!-- Cartão explícito de consentimento com escopos (uma vez / chat / projeto / negar) -->
+              <div
+                v-if="msg.consentRequest && msg.consentRequest.status === 'pending'"
+                class="consent-card"
+                role="alert"
+              >
+                <div class="consent-info">
+                  <div class="consent-title-row">
+                    <ShieldAlert :size="15" :stroke-width="2" class="consent-icon" />
+                    <strong>Autorizar envio de dados desta tabela para a nuvem?</strong>
+                  </div>
+                  <p class="consent-details tabular-nums">
+                    Modelo: <strong>{{ msg.consentRequest.agentLabel }}</strong> ·
+                    Tabela: <strong>{{ msg.consentRequest.tableName }}</strong> ({{ msg.consentRequest.rowCount }} linhas) ·
+                    Colunas: {{ msg.consentRequest.sensitiveColumns.join(', ') }}
+                  </p>
                 </div>
-                <p class="consent-details tabular-nums">
-                  Modelo: <strong>{{ msg.consentRequest.agentLabel }}</strong> ·
-                  Tabela: <strong>{{ msg.consentRequest.tableName }}</strong> ({{ msg.consentRequest.rowCount }} linhas) ·
-                  Colunas: {{ msg.consentRequest.sensitiveColumns.join(', ') }}
-                </p>
-              </div>
-              <div class="consent-actions">
-                <button
-                  type="button"
-                  class="consent-confirm-btn"
-                  :disabled="chatStore.isSending"
-                  @click="
-                    chatStore.approveCloudConsent(
-                      msg.consentRequest.requestId,
-                      workspaceStore.activeTable,
-                    )
-                  "
-                >
-                  Confirmar envio à nuvem
-                </button>
-                <button
-                  type="button"
-                  class="consent-cancel-btn"
-                  @click="chatStore.cancelCloudConsent(msg.consentRequest.requestId)"
-                >
-                  Cancelar
-                </button>
+                <div class="consent-actions">
+                  <button
+                    type="button"
+                    class="consent-confirm-btn"
+                    :disabled="chatStore.isSending"
+                    @click="
+                      chatStore.resolveCloudConsent(
+                        msg.consentRequest.requestId,
+                        'once',
+                        workspaceStore.activeTable,
+                      )
+                    "
+                  >
+                    Permitir uma vez
+                  </button>
+                  <button
+                    type="button"
+                    class="consent-scope-btn"
+                    :disabled="chatStore.isSending"
+                    @click="
+                      chatStore.resolveCloudConsent(
+                        msg.consentRequest.requestId,
+                        'chat',
+                        workspaceStore.activeTable,
+                      )
+                    "
+                  >
+                    Sempre neste chat
+                  </button>
+                  <button
+                    type="button"
+                    class="consent-scope-btn"
+                    :disabled="chatStore.isSending"
+                    @click="
+                      chatStore.resolveCloudConsent(
+                        msg.consentRequest.requestId,
+                        'project',
+                        workspaceStore.activeTable,
+                      )
+                    "
+                  >
+                    Sempre neste projeto
+                  </button>
+                  <button
+                    type="button"
+                    class="consent-cancel-btn"
+                    @click="
+                      chatStore.resolveCloudConsent(
+                        msg.consentRequest.requestId,
+                        'deny',
+                        workspaceStore.activeTable,
+                      )
+                    "
+                  >
+                    Negar
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -464,7 +608,7 @@ function handleStartResize(event: MouseEvent): void {
               </button>
             </div>
           </div>
-        </div>
+        </TransitionGroup>
       </div>
 
       <!-- Entrada de comando -->
@@ -609,6 +753,7 @@ function handleStartResize(event: MouseEvent): void {
   border: 1px solid var(--border-strong);
   background-color: var(--bg-editor);
   box-shadow: var(--shadow-popover);
+  outline: none;
   overflow: hidden;
 }
 
@@ -634,13 +779,134 @@ function handleStartResize(event: MouseEvent): void {
   color: var(--text-secondary);
 }
 
+.popover-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .agent-option-list {
   list-style: none;
   margin: 0;
   padding: 6px;
+  max-height: min(300px, 46vh);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.header-conversations-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.conversation-select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-editor);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  max-width: 190px;
+  cursor: pointer;
+}
+
+.conversation-select-btn:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.conv-btn-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-conversations-sheet {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: 280px;
+  max-width: 85vw;
+  z-index: 45;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-editor);
+  box-shadow: var(--shadow-popover);
+  outline: none;
+  overflow: hidden;
+}
+
+.sheet-inline-new-btn {
+  border: 1px solid var(--accent-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 11px;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+
+.sheet-inline-new-btn:hover {
+  background-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.header-conversations-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: min(240px, 40vh);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.header-conv-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.header-conv-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.header-conv-item:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.header-conv-item.is-active {
+  border-color: var(--accent-border);
+  background-color: var(--bg-surface-hover);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.header-conv-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agent-option {
@@ -889,7 +1155,129 @@ function handleStartResize(event: MouseEvent): void {
   margin: 0;
   font-size: 12.5px;
   color: var(--text-primary);
-  line-height: 1.45;
+  line-height: 1.5;
+}
+
+.markdown-body {
+  word-break: break-word;
+}
+
+.markdown-body :deep(> *:first-child) {
+  margin-top: 0;
+}
+
+.markdown-body :deep(> *:last-child) {
+  margin-bottom: 0;
+}
+
+.markdown-body :deep(p) {
+  margin: 0 0 6px;
+}
+
+.markdown-body :deep(strong) {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.markdown-body :deep(em) {
+  font-style: italic;
+}
+
+.markdown-body :deep(h1),
+.markdown-body :deep(h2),
+.markdown-body :deep(h3),
+.markdown-body :deep(h4) {
+  margin: 10px 0 4px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.markdown-body :deep(h1) {
+  font-size: 13px;
+}
+
+.markdown-body :deep(h2) {
+  font-size: 13px;
+}
+
+.markdown-body :deep(h3),
+.markdown-body :deep(h4) {
+  font-size: 12.5px;
+}
+
+.markdown-body :deep(ul),
+.markdown-body :deep(ol) {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+}
+
+.markdown-body :deep(li) {
+  margin: 2px 0;
+}
+
+.markdown-body :deep(code) {
+  font-family: 'Cascadia Code', 'Consolas', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+}
+
+.markdown-body :deep(pre) {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-editor);
+  overflow-x: auto;
+}
+
+.markdown-body :deep(pre code) {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 11.5px;
+}
+
+.markdown-body :deep(blockquote) {
+  margin: 6px 0;
+  padding: 4px 10px;
+  border-left: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.markdown-body :deep(a) {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown-body :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 12px;
+}
+
+.markdown-body :deep(th),
+.markdown-body :deep(td) {
+  padding: 4px 8px;
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.markdown-body :deep(th) {
+  background-color: var(--bg-table-header);
+  font-weight: 600;
+}
+
+.markdown-body :deep(hr) {
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  margin: 8px 0;
 }
 
 /* Cartão explícito de confirmação de privacidade antes de envio à nuvem */
@@ -1000,6 +1388,43 @@ function handleStartResize(event: MouseEvent): void {
 .patch-apply-btn:hover:not(:disabled) {
   background-color: var(--accent-button-hover);
   border-color: var(--accent-button-hover);
+}
+
+.consent-scope-btn {
+  padding: 5px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--accent-border);
+  background-color: var(--bg-editor);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.consent-scope-btn:hover:not(:disabled) {
+  background-color: var(--bg-surface-hover);
+}
+
+.chat-turns-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chat-turn-arrive-enter-active {
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chat-turn-arrive-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-turn-arrive-enter-active {
+    transition: none;
+  }
 }
 
 .chat-composer {

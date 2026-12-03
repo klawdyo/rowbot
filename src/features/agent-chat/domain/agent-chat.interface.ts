@@ -15,6 +15,20 @@ export interface IAgentDescriptor {
 }
 
 /**
+ * Define o formato visual de renderização de um payload nos logs expansíveis do chat.
+ */
+export type ExecutionPayloadFormat = 'json' | 'table' | 'markdown' | 'text';
+
+/**
+ * Representa um bloco de dados enviado ou recebido em uma etapa de execução do agente.
+ */
+export interface IExecutionStepPayload {
+  label: string;
+  format: ExecutionPayloadFormat;
+  data: unknown;
+}
+
+/**
  * Descreve uma etapa exibida na cadeia de execução / pensamento do modelo no chat.
  */
 export interface IChatExecutionStep {
@@ -22,6 +36,10 @@ export interface IChatExecutionStep {
   label: string;
   status: 'done' | 'running' | 'blocked' | 'canceled';
   scope: 'local' | 'cloud';
+  direction?: 'local' | 'cloud-out' | 'cloud-in';
+  durationMs?: number;
+  inputPayload?: IExecutionStepPayload;
+  outputPayload?: IExecutionStepPayload;
 }
 
 /**
@@ -34,7 +52,7 @@ export interface ICloudConsentRequest {
   tableName: string;
   sensitiveColumns: string[];
   rowCount: number;
-  status: 'pending' | 'approved' | 'canceled';
+  status: 'pending' | 'once' | 'chat' | 'project' | 'approved' | 'canceled';
 }
 
 /**
@@ -91,6 +109,8 @@ export interface IAgentTableCommandResponse {
   patch?: IAgentTablePatchSummary;
   steps?: IChatExecutionStep[];
   updatedTable?: import('../../pdf-extraction/domain/extracted-table.interface').IExtractedTable;
+  cloudConsentRequired?: boolean;
+  decisionLogEntryId?: string;
   permissionRequest?: {
     requestId: string;
     toolId: string;
@@ -111,8 +131,89 @@ export interface IChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: string;
+  decisionLogEntryId?: string;
   steps?: IChatExecutionStep[];
   consentRequest?: ICloudConsentRequest;
   permissionPrompt?: IToolPermissionPromptState;
   patch?: IAgentTablePatchSummary;
+}
+
+/**
+ * Representa uma sessão de conversa independente vinculada a um projeto para isolar contexto.
+ */
+export interface IChatConversation {
+  id: string;
+  title: string;
+  projectId: string;
+  createdAt: string;
+  updatedAt: string;
+  cloudApproved?: boolean;
+  messages: IChatMessage[];
+}
+
+/**
+ * Resume os metadados estruturais da tabela para extração de features em treino de ML clássico.
+ */
+export interface ITableSchemaSummaryForMl {
+  tableName: string;
+  rowCount: number;
+  columnCount: number;
+  issueCount: number;
+  semanticTypeCounts: Record<string, number>;
+  columns: Array<{ id: string; header: string; semanticType: string }>;
+}
+
+/**
+ * Rótulo binário alvo para classificadores: se o pedido resolve localmente ou exige dados na nuvem.
+ */
+export type DecisionResolutionTarget = 'local-only' | 'needs-cloud-data';
+
+/**
+ * Estado final observado da decisão incluindo sinais de aceitação ou correção pelo usuário.
+ */
+export type DecisionOutcomeStatus =
+  | 'completed'
+  | 'paused-for-consent'
+  | 'failed'
+  | 'user-confirmed'
+  | 'user-corrected'
+  | 'user-rejected';
+
+/**
+ * Registra um evento completo de decisão/execução do agente em ~/.extract/logs/agent-decisions.jsonl para análise e ML futuro.
+ */
+export interface IAgentDecisionLogEntry {
+  entryId: string;
+  timestamp: string;
+  projectId?: string;
+  conversationId?: string;
+  tableId: string;
+  userPrompt: string;
+  agentId: string;
+  sourceRoute: 'ai-tool-loop' | 'local-shortcut' | 'user-feedback';
+  schemaSummary: ITableSchemaSummaryForMl;
+  calledToolIds: string[];
+  usedCloudRowData: boolean;
+  resolutionTarget: DecisionResolutionTarget;
+  outcomeStatus: DecisionOutcomeStatus;
+  relatedEntryId?: string;
+  feedbackNote?: string;
+  steps: IChatExecutionStep[];
+  finalReply: string;
+  succeeded: boolean;
+}
+
+/**
+ * Retrata o conjunto completo de conversas e a conversa ativa persistidas para um projeto.
+ */
+export interface IChatConversationStoreSnapshot {
+  activeConversationId: string | null;
+  conversations: IChatConversation[];
+}
+
+/**
+ * Armazena as preferências globais de agente/modelo padrão escolhidas pelo usuário.
+ */
+export interface IAgentPreferences {
+  defaultAgent: IAgentDescriptor | null;
 }

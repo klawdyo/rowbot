@@ -4,6 +4,8 @@ import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-tabl
 import { isSensitiveShellKey } from '../../permissions/domain/permission-key.extractor';
 import { extractPatchFromAgentReply } from '../adapters/agy-cli-runner.adapter';
 import type {
+  ExecutionPayloadFormat,
+  IAgentDecisionLogEntry,
   IAgentDescriptor,
   IAgentTableCommandResponse,
   IAgentTablePatchSummary,
@@ -11,6 +13,10 @@ import type {
   IAgentToolContinuation,
   IChatExecutionStep,
 } from '../domain/agent-chat.interface';
+import {
+  buildDecisionLogEntry,
+  buildTableSchemaSummaryForMl,
+} from '../domain/decision-log.builder';
 import type { IAgentRunnerPort } from '../ports/agent-runner.port.interface';
 
 /**
@@ -21,11 +27,20 @@ export interface IRunAgentToolLoopInput {
   prompt: string;
   activeTable: IExtractedTable;
   projectId?: string;
+  cloudDataApproved?: boolean;
   continuation?: IAgentToolContinuation;
   maxIterations?: number;
   signal?: AbortSignal;
   getUpdatedTable?: () => IExtractedTable | null;
+  onStep?: (step: IChatExecutionStep) => void;
+  onLogEntry?: (entry: IAgentDecisionLogEntry) => Promise<void> | void;
 }
+
+const DATA_READING_TOOL_IDS = new Set([
+  'table.get_rows',
+  'table.search_cells',
+  'table.filter_rows',
+]);
 
 type ParsedAgentTurn =
   | {
@@ -39,33 +54,155 @@ type ParsedAgentTurn =
     };
 
 /**
+ * Remove códigos ANSI e BOM para evitar falhas de parsing em saídas vindas de CLI.
+ */
+function stripCliNoise(rawText: string): string {
+  // Remove sequências de escape ANSI e marcador BOM inicial
+  return rawText.replace(/\u001b\[[0-9;]*[a-zA-Z]/g, '').replace(/^\uFEFF/, '');
+}
+
+/**
+ * Escapa caracteres de controle literais (quebra de linha/tab) apenas dentro de literais string JSON.
+ */
+function escapeControlCharsInsideJsonStrings(jsonText: string): string {
+  let result = '';
+  let inString = false;
+  let escaped = false;
+
+  // Percorre caractere a caractere preservando escapes existentes e convertendo quebras literais em \n/\r/\t
+  for (let i = 0; i < jsonText.length; i += 1) {
+    const ch = jsonText[i];
+    if (escaped) {
+      result += ch;
+      escaped = false;
+      continue;
+    }
+    if (inString && ch === '\\') {
+      result += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      result += ch;
+      continue;
+    }
+    if (inString) {
+      if (ch === '\n') {
+        result += '\\n';
+        continue;
+      }
+      if (ch === '\r') {
+        result += '\\r';
+        continue;
+      }
+      if (ch === '\t') {
+        result += '\\t';
+        continue;
+      }
+    }
+    result += ch;
+  }
+
+  return result;
+}
+
+/**
+ * Tenta interpretar uma string como objeto JSON, tratando dupla serialização e quebras de linha literais.
+ */
+function tryParseJsonObject(candidate: string): Record<string, unknown> | null {
+  const attempts = [candidate, escapeControlCharsInsideJsonStrings(candidate)];
+  for (const attempt of attempts) {
+    try {
+      let parsed: unknown = JSON.parse(attempt);
+      // Desembrulha caso o modelo ou CLI tenha serializado o JSON duas vezes como string
+      if (typeof parsed === 'string') {
+        parsed = JSON.parse(parsed);
+      }
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Tenta a próxima estratégia de normalização
+    }
+  }
+  return null;
+}
+
+/**
+ * Localiza objetos JSON balanceados dentro de texto livre respeitando strings e escapes.
+ */
+function extractBalancedJsonObjects(text: string): string[] {
+  const objects: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+
+  // Escaneia chaves balanceadas para isolar blocos JSON mesmo quando há texto ao redor
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (inString && ch === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) {
+      continue;
+    }
+    if (ch === '{') {
+      if (depth === 0) {
+        start = i;
+      }
+      depth += 1;
+    } else if (ch === '}' && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start >= 0) {
+        objects.push(text.slice(start, i + 1));
+        start = -1;
+      }
+    }
+  }
+
+  return objects;
+}
+
+/**
  * Extrai o primeiro bloco JSON válido de uma resposta (com ou sem cerca ```json) para interpretar o protocolo.
  */
 function extractJsonObject(rawText: string): Record<string, unknown> | null {
-  const fencedMatch = rawText.match(/```json\s*([\s\S]*?)```/i);
-  const candidate = fencedMatch?.[1]?.trim() ?? rawText.trim();
+  const cleaned = stripCliNoise(rawText).trim();
+  const fencedMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fencedMatch?.[1]?.trim() ?? cleaned;
 
-  // Tenta interpretar diretamente o bloco ou localizar o primeiro objeto JSON balanceado simples
-  try {
-    const parsed = JSON.parse(candidate);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    const firstBrace = candidate.indexOf('{');
-    const lastBrace = candidate.lastIndexOf('}');
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      try {
-        const sliced = JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
-        return sliced && typeof sliced === 'object' && !Array.isArray(sliced)
-          ? (sliced as Record<string, unknown>)
-          : null;
-      } catch {
-        return null;
-      }
-    }
-    return null;
+  // Tenta interpretar diretamente o bloco inteiro antes de varrer sub-objetos
+  const direct = tryParseJsonObject(candidate);
+  if (direct) {
+    return direct;
   }
+
+  // Varre objetos JSON balanceados priorizando o que possui campo "type" do protocolo
+  const balancedObjects = extractBalancedJsonObjects(cleaned);
+  let fallbackObject: Record<string, unknown> | null = null;
+  for (const snippet of balancedObjects) {
+    const parsed = tryParseJsonObject(snippet);
+    if (!parsed) {
+      continue;
+    }
+    if (parsed.type === 'tool_call' || parsed.type === 'final') {
+      return parsed;
+    }
+    fallbackObject ??= parsed;
+  }
+
+  return fallbackObject;
 }
 
 /**
@@ -245,28 +382,104 @@ export class RunAgentToolLoopUseCase {
         transcript,
       );
 
+      const turnStepId = `st-model-${Date.now()}-${iteration}`;
+      const turnStartedAt = Date.now();
+      const schemaSnapshot = {
+        ...buildTableSchemaSummaryForMl(currentTable),
+        turnNumber: iteration + 1,
+      };
+      // Emite etapa inicial "running" para o usuário acompanhar a chamada ao modelo em tempo real
+      input.onStep?.({
+        id: turnStepId,
+        label: `Consultando ${input.agent.label} (turno ${iteration + 1})...`,
+        status: 'running',
+        scope: 'cloud',
+        direction: 'cloud-out',
+        inputPayload: {
+          label: 'Esquema e contexto enviados ao modelo',
+          format: 'json',
+          data: schemaSnapshot,
+        },
+      });
+
       const rawReply = await this.runner.runPromptTurn(input.agent, turnPrompt, currentTable, {
         signal: input.signal,
       });
 
       const parsed = parseAgentTurnOutput(rawReply, currentTable);
+      const turnDurationMs = Date.now() - turnStartedAt;
+
       if (parsed.kind === 'final') {
-        steps.push({
-          id: `st-model-${Date.now()}-${iteration}`,
+        const finalStep: IChatExecutionStep = {
+          id: turnStepId,
           label: parsed.patch
             ? `Resposta final com ${parsed.patch.updatedCells.length} sugestão(ões)`
             : `Resposta concluída via ${input.agent.label}`,
           status: 'done',
           scope: 'cloud',
+          direction: 'cloud-in',
+          durationMs: turnDurationMs,
+          inputPayload: {
+            label: 'Esquema e contexto enviados ao modelo',
+            format: 'json',
+            data: schemaSnapshot,
+          },
+          outputPayload: {
+            label: 'Resposta recebida do modelo',
+            format: 'markdown',
+            data: parsed.reply,
+          },
+        };
+        steps.push(finalStep);
+        input.onStep?.(finalStep);
+
+        const calledToolIds = extractCalledToolIds(transcript);
+        const logEntry = buildDecisionLogEntry({
+          projectId: input.projectId,
+          table: currentTable,
+          userPrompt: input.prompt,
+          agentId: input.agent.id,
+          sourceRoute: 'ai-tool-loop',
+          calledToolIds,
+          outcomeStatus: 'completed',
+          steps,
+          finalReply: parsed.reply,
+          succeeded: true,
         });
+        await input.onLogEntry?.(logEntry);
 
         return {
           reply: parsed.reply,
           patch: parsed.patch,
           steps,
+          decisionLogEntryId: logEntry.entryId,
           updatedTable: input.getUpdatedTable?.() ?? undefined,
         };
       }
+
+      // Atualiza a etapa do turno do modelo com a decisão de chamada de ferramenta
+      const decisionStep: IChatExecutionStep = {
+        id: turnStepId,
+        label: parsed.call.thought
+          ? `Decisão do modelo: ${parsed.call.thought}`
+          : `Modelo solicitou ${parsed.call.toolId}`,
+        status: 'done',
+        scope: 'cloud',
+        direction: 'cloud-in',
+        durationMs: turnDurationMs,
+        inputPayload: {
+          label: 'Esquema e contexto enviados ao modelo',
+          format: 'json',
+          data: schemaSnapshot,
+        },
+        outputPayload: {
+          label: 'Chamada de ferramenta solicitada',
+          format: 'json',
+          data: parsed.call,
+        },
+      };
+      steps.push(decisionStep);
+      input.onStep?.(decisionStep);
 
       transcript.push({
         role: 'assistant',
@@ -279,15 +492,32 @@ export class RunAgentToolLoopUseCase {
       }
     }
 
-    return {
-      reply: 'Limite máximo de chamadas de ferramentas atingido neste turno. Reformule ou divida o pedido.',
+    const fallbackReply =
+      'Limite máximo de chamadas de ferramentas atingido neste turno. Reformule ou divida o pedido.';
+    const fallbackLog = buildDecisionLogEntry({
+      projectId: input.projectId,
+      table: input.getUpdatedTable?.() ?? input.activeTable,
+      userPrompt: input.prompt,
+      agentId: input.agent.id,
+      sourceRoute: 'ai-tool-loop',
+      calledToolIds: extractCalledToolIds(transcript),
+      outcomeStatus: 'failed',
       steps,
+      finalReply: fallbackReply,
+      succeeded: false,
+    });
+    await input.onLogEntry?.(fallbackLog);
+
+    return {
+      reply: fallbackReply,
+      steps,
+      decisionLogEntryId: fallbackLog.entryId,
       updatedTable: input.getUpdatedTable?.() ?? undefined,
     };
   }
 
   /**
-   * Executa uma chamada de ferramenta isolada, registrando a etapa ou pausando caso falte permissão crua.
+   * Executa uma chamada de ferramenta isolada, registrando a etapa com payloads formatados ou pausando por permissão.
    */
   private async runSingleToolCall(
     call: IAgentToolCallPayload,
@@ -295,8 +525,41 @@ export class RunAgentToolLoopUseCase {
     transcript: Array<{ role: 'assistant' | 'tool'; content: string }>,
     steps: IChatExecutionStep[],
   ): Promise<IAgentTableCommandResponse | null> {
+    // Exige consentimento explícito antes de expor linhas da tabela ao modelo quando ainda não autorizado
+    if (DATA_READING_TOOL_IDS.has(call.toolId) && !input.cloudDataApproved) {
+      const consentStep: IChatExecutionStep = {
+        id: `st-cloud-gate-${Date.now()}`,
+        label: `Modelo solicitou leitura de dados (${call.toolId}) — aguardando autorização`,
+        status: 'blocked',
+        scope: 'cloud',
+        direction: 'cloud-out',
+        inputPayload: {
+          label: 'Ferramenta de leitura solicitada pelo modelo',
+          format: 'json',
+          data: call.args,
+        },
+      };
+      steps.push(consentStep);
+      input.onStep?.(consentStep);
+
+      return {
+        reply:
+          'O modelo precisa ler valores das células desta tabela para concluir o pedido. Escolha como deseja autorizar o envio:',
+        steps,
+        cloudConsentRequired: true,
+        continuation: {
+          originalPrompt: input.prompt,
+          projectId: input.projectId,
+          transcript,
+          steps,
+          pendingToolCall: call,
+        },
+      };
+    }
+
     const toolDef = this.registry.getById(call.toolId);
     const scope: 'local' | 'cloud' = toolDef?.privacy === 'internet' ? 'cloud' : 'local';
+    const stepStartedAt = Date.now();
 
     const toolResult = await this.executeTool.execute(call.toolId, call.args, {
       projectId: input.projectId,
@@ -307,12 +570,20 @@ export class RunAgentToolLoopUseCase {
       const requiresReinforcedConfirmation = toolResult.permissionRequest.permissionKeys.some((key) =>
         isSensitiveShellKey(key),
       );
-      steps.push({
+      const blockedStep: IChatExecutionStep = {
         id: `st-perm-${Date.now()}`,
         label: toolResult.stepLabel,
         status: 'blocked',
         scope,
-      });
+        direction: 'local',
+        inputPayload: {
+          label: 'Parâmetros solicitados',
+          format: 'json',
+          data: call.args,
+        },
+      };
+      steps.push(blockedStep);
+      input.onStep?.(blockedStep);
 
       return {
         reply: toolResult.summary,
@@ -331,13 +602,29 @@ export class RunAgentToolLoopUseCase {
       };
     }
 
-    // Registra etapa concluída ou erro da ferramenta e devolve o resultado estruturado para o próximo turno
-    steps.push({
+    const outputFormat = resolvePayloadFormat(toolResult.data);
+    // Registra etapa concluída ou erro da ferramenta com entrada/saída detalhadas e emite em tempo real
+    const completedStep: IChatExecutionStep = {
       id: `st-tool-${Date.now()}-${steps.length}`,
       label: toolResult.stepLabel,
       status: toolResult.ok ? 'done' : 'canceled',
       scope,
-    });
+      direction: scope === 'cloud' ? 'cloud-in' : 'local',
+      durationMs: Date.now() - stepStartedAt,
+      inputPayload: {
+        label: 'Entrada enviada à ferramenta',
+        format: 'json',
+        data: call.args,
+      },
+      outputPayload: {
+        label: 'Saída retornada pela ferramenta',
+        format: outputFormat,
+        data: toolResult.data ?? { summary: toolResult.summary },
+      },
+    };
+    steps.push(completedStep);
+    input.onStep?.(completedStep);
+
     transcript.push({
       role: 'tool',
       content: JSON.stringify({
@@ -350,4 +637,45 @@ export class RunAgentToolLoopUseCase {
 
     return null;
   }
+}
+
+/**
+ * Extrai a lista ordenada de toolIds solicitados pelo modelo durante os turnos do loop.
+ */
+function extractCalledToolIds(
+  transcript: Array<{ role: 'assistant' | 'tool'; content: string }>,
+): string[] {
+  const ids: string[] = [];
+  for (const item of transcript) {
+    if (item.role !== 'assistant') {
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(item.content) as { toolId?: unknown };
+      if (typeof parsed.toolId === 'string' && parsed.toolId) {
+        ids.push(parsed.toolId);
+      }
+    } catch {
+      // Ignora entradas não-JSON no histórico
+    }
+  }
+  return ids;
+}
+
+/**
+ * Infere o formato visual ideal (tabela, markdown ou json) para renderizar a saída de uma ferramenta nos logs.
+ */
+function resolvePayloadFormat(data: unknown): ExecutionPayloadFormat {
+  if (typeof data === 'string') {
+    return 'markdown';
+  }
+  if (
+    data &&
+    typeof data === 'object' &&
+    'rows' in data &&
+    Array.isArray((data as { rows?: unknown }).rows)
+  ) {
+    return 'table';
+  }
+  return 'json';
 }

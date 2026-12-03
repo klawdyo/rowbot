@@ -40,6 +40,7 @@ describe('ElectronIpcGatewayAdapter', () => {
     const bridge: IExtractBridge = {
       getPathForFile: vi.fn(() => 'C:\\temp\\dados.pdf'),
       pickPdfFile: vi.fn(async () => 'C:\\temp\\dados.pdf'),
+      pickFiles: vi.fn(async () => ['C:\\temp\\dados.pdf']),
       syncWindowChrome: vi.fn(async () => undefined),
       listRecentEntries: vi.fn(async () => [mockDocument.summary]),
       loadCachedDocument: vi.fn(async () => mockDocument),
@@ -47,6 +48,21 @@ describe('ElectronIpcGatewayAdapter', () => {
       openOriginalPdf: vi.fn(async () => undefined),
       saveWorkingState: vi.fn(async () => undefined),
       ingestPdfPath: vi.fn(async () => mockDocument),
+      ingestFilesAsProject: vi.fn(async () => ({
+        summary: {
+          projectId: 'proj-1',
+          name: 'dados',
+          projectDirectoryPath: 'C:\\Users\\demo\\.extract\\projects\\proj-1',
+          createdAt: '2026-12-01T10:30:00Z',
+          updatedAt: '2026-12-01T10:30:00Z',
+          fileCount: 1,
+          tableCount: 0,
+          totalRows: 0,
+          totalIssues: 0,
+        },
+        approvedPermissionKeys: [],
+        files: [],
+      })),
       listProjects: vi.fn(async () => []),
       createProject: vi.fn(async () => ({
         summary: {
@@ -78,6 +94,49 @@ describe('ElectronIpcGatewayAdapter', () => {
         approvedPermissionKeys: [],
         files: [],
       })),
+      renameProject: vi.fn(async (_id: string, newName: string) => ({
+        projectId: 'proj-1',
+        name: newName,
+        projectDirectoryPath: 'C:\\Users\\demo\\.extract\\projects\\proj-1',
+        createdAt: '2026-12-01T10:30:00Z',
+        updatedAt: '2026-12-01T10:30:00Z',
+        fileCount: 0,
+        tableCount: 0,
+        totalRows: 0,
+        totalIssues: 0,
+      })),
+      renameProjectFile: vi.fn(async () => ({
+        summary: {
+          projectId: 'proj-1',
+          name: 'Projeto',
+          projectDirectoryPath: 'C:\\Users\\demo\\.extract\\projects\\proj-1',
+          createdAt: '2026-12-01T10:30:00Z',
+          updatedAt: '2026-12-01T10:30:00Z',
+          fileCount: 0,
+          tableCount: 0,
+          totalRows: 0,
+          totalIssues: 0,
+        },
+        approvedPermissionKeys: [],
+        files: [],
+      })),
+      removeProjectFile: vi.fn(async () => ({
+        summary: {
+          projectId: 'proj-1',
+          name: 'Projeto',
+          projectDirectoryPath: 'C:\\Users\\demo\\.extract\\projects\\proj-1',
+          createdAt: '2026-12-01T10:30:00Z',
+          updatedAt: '2026-12-01T10:30:00Z',
+          fileCount: 0,
+          tableCount: 0,
+          totalRows: 0,
+          totalIssues: 0,
+        },
+        approvedPermissionKeys: [],
+        files: [],
+      })),
+      deleteProject: vi.fn(async () => undefined),
+      openProjectFile: vi.fn(async () => undefined),
       addPdfFileToProject: vi.fn(async () => ({
         project: {
           summary: {
@@ -126,6 +185,10 @@ describe('ElectronIpcGatewayAdapter', () => {
       grantPermissions: vi.fn(async () => ({ machineKeys: ['shell:ls'], projectKeys: [], onceKeys: [] })),
       revokePermission: vi.fn(async () => ({ machineKeys: [], projectKeys: [], onceKeys: [] })),
       listToolsCatalog: vi.fn(async () => []),
+      loadAgentPreferences: vi.fn(async () => ({ defaultAgent: null })),
+      saveAgentPreferences: vi.fn(async () => {}),
+      loadProjectConversations: vi.fn(async () => ({ activeConversationId: null, conversations: [] })),
+      saveProjectConversations: vi.fn(async () => {}),
     };
 
     const adapter = new ElectronIpcGatewayAdapter(bridge);

@@ -1,8 +1,12 @@
 import type { IExtractBridge } from '../../electron/preload/extract-bridge.interface';
 import type {
+  IAgentDecisionLogEntry,
   IAgentDescriptor,
+  IAgentPreferences,
   IAgentTableCommandResponse,
   IAgentToolContinuation,
+  IChatConversationStoreSnapshot,
+  IChatExecutionStep,
 } from '../../features/agent-chat/domain/agent-chat.interface';
 import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
 import type {
@@ -53,11 +57,50 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
-   * Carrega um projeto multi-PDF completo do disco pelo identificador.
+   * Carrega um projeto completo do disco pelo identificador.
    */
   public async loadProject(projectId: string): Promise<IExtractProject> {
     // Solicita ao Main Process o carregamento completo de project.json e seus arquivos
     return this.bridge.loadProject(projectId);
+  }
+
+  /**
+   * Renomeia um projeto persistido em ~/.extract/projects/.
+   */
+  public async renameProject(projectId: string, newName: string): Promise<IExtractProjectSummary> {
+    return this.bridge.renameProject(projectId, newName);
+  }
+
+  /**
+   * Renomeia um arquivo pertencente a um projeto.
+   */
+  public async renameProjectFile(
+    projectId: string,
+    fileId: string,
+    newFileName: string,
+  ): Promise<IExtractProject> {
+    return this.bridge.renameProjectFile(projectId, fileId, newFileName);
+  }
+
+  /**
+   * Remove um arquivo pertencente a um projeto multi-arquivo via Electron IPC.
+   */
+  public async removeProjectFile(projectId: string, fileId: string): Promise<IExtractProject> {
+    return this.bridge.removeProjectFile(projectId, fileId);
+  }
+
+  /**
+   * Remove permanentemente um projeto salvo em ~/.extract/projects/.
+   */
+  public async deleteProject(projectId: string): Promise<void> {
+    await this.bridge.deleteProject(projectId);
+  }
+
+  /**
+   * Abre o arquivo original armazenado dentro de um projeto no aplicativo padrão do sistema.
+   */
+  public async openProjectFile(projectId: string, fileId: string): Promise<void> {
+    await this.bridge.openProjectFile(projectId, fileId);
   }
 
   /**
@@ -91,6 +134,19 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
     // Envia o estado atualizado ao Main Process para gravação atômica em disco sem proxies reativos
     const plainDocument = JSON.parse(JSON.stringify(document)) as ICachedDocument;
     await this.bridge.saveWorkingState(plainDocument);
+  }
+
+  /**
+   * Extrai um ou múltiplos arquivos em um único projeto unificado no disco.
+   */
+  public async ingestFilesAsProject(
+    files: Array<{ fileName: string; sourcePath: string }>,
+  ): Promise<IExtractProject> {
+    const validPaths = files.map((f) => f.sourcePath).filter((p) => Boolean(p && p.trim()));
+    if (validPaths.length === 0) {
+      throw new Error('Caminho nativo do arquivo não disponível para leitura.');
+    }
+    return this.bridge.ingestFilesAsProject(validPaths);
   }
 
   /**
@@ -192,7 +248,11 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
     agent: IAgentDescriptor,
     prompt: string,
     activeTable: IExtractedTable,
-    options?: { projectId?: string; continuation?: IAgentToolContinuation },
+    options?: {
+      projectId?: string;
+      cloudDataApproved?: boolean;
+      continuation?: IAgentToolContinuation;
+    },
   ): Promise<IAgentTableCommandResponse> {
     // Remove proxies reativos do Vue antes de enviar objetos pelo canal IPC do Electron
     const plainTable = JSON.parse(JSON.stringify(activeTable)) as IExtractedTable;
@@ -200,6 +260,7 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
     const plainOptions = options
       ? (JSON.parse(JSON.stringify(options)) as {
           projectId?: string;
+          cloudDataApproved?: boolean;
           continuation?: IAgentToolContinuation;
         })
       : undefined;
@@ -240,5 +301,55 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
    */
   public async listToolsCatalog(): Promise<IToolDescriptorForUi[]> {
     return this.bridge.listToolsCatalog();
+  }
+
+  /**
+   * Carrega do disco (~/.extract/preferences.json) o agente/modelo padrão salvo pelo usuário.
+   */
+  public async loadAgentPreferences(): Promise<IAgentPreferences> {
+    return this.bridge.loadAgentPreferences();
+  }
+
+  /**
+   * Persiste em disco (~/.extract/preferences.json) o último agente/modelo escolhido como padrão.
+   */
+  public async saveAgentPreferences(preferences: IAgentPreferences): Promise<void> {
+    const plainPrefs = JSON.parse(JSON.stringify(preferences)) as IAgentPreferences;
+    return this.bridge.saveAgentPreferences(plainPrefs);
+  }
+
+  /**
+   * Carrega do disco (~/.extract/conversations/) as sessões de chat de um projeto.
+   */
+  public async loadProjectConversations(
+    projectId: string,
+  ): Promise<IChatConversationStoreSnapshot> {
+    return this.bridge.loadProjectConversations(projectId);
+  }
+
+  /**
+   * Persiste em disco (~/.extract/conversations/) as sessões de chat de um projeto.
+   */
+  public async saveProjectConversations(
+    projectId: string,
+    snapshot: IChatConversationStoreSnapshot,
+  ): Promise<void> {
+    const plainSnapshot = JSON.parse(JSON.stringify(snapshot)) as IChatConversationStoreSnapshot;
+    return this.bridge.saveProjectConversations(projectId, plainSnapshot);
+  }
+
+  /**
+   * Encaminha ao Main Process o registro de decisão local ou feedback do usuário para o log JSONL de ML.
+   */
+  public async appendDecisionLog(entry: IAgentDecisionLogEntry): Promise<void> {
+    const plainEntry = JSON.parse(JSON.stringify(entry)) as IAgentDecisionLogEntry;
+    await this.bridge.appendDecisionLog?.(plainEntry);
+  }
+
+  /**
+   * Inscreve um ouvinte para receber em tempo real as etapas de execução emitidas pelo Main Process.
+   */
+  public onAgentStepEvent(listener: (step: IChatExecutionStep) => void): () => void {
+    return this.bridge.onAgentStepEvent?.(listener) ?? (() => {});
   }
 }

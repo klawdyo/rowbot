@@ -3,9 +3,12 @@ import {
   classifyColumnSemanticType,
 } from '../../features/data-validation/domain/validation-br.service';
 import type {
+  IAgentDecisionLogEntry,
   IAgentDescriptor,
+  IAgentPreferences,
   IAgentTableCommandResponse,
   IAgentToolContinuation,
+  IChatConversationStoreSnapshot,
 } from '../../features/agent-chat/domain/agent-chat.interface';
 import { buildDefaultToolsCatalogDescriptors } from '../../features/agent-tools/application/default-tools-catalog.factory';
 import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
@@ -354,7 +357,7 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
-   * Carrega um projeto multi-PDF completo do repositório em memória da prévia web.
+   * Carrega um projeto completo do repositório em memória da prévia web.
    */
   public async loadProject(projectId: string): Promise<IExtractProject> {
     // Busca o projeto pelo identificador e devolve clone profundo
@@ -363,6 +366,69 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
       throw new Error(`Projeto não encontrado: ${projectId}`);
     }
     return structuredClone(found);
+  }
+
+  /**
+   * Renomeia um projeto em memória no modo de prévia web.
+   */
+  public async renameProject(projectId: string, newName: string): Promise<IExtractProjectSummary> {
+    const found = this.projects[projectId];
+    if (!found) {
+      throw new Error(`Projeto não encontrado: ${projectId}`);
+    }
+    found.summary.name = newName.trim() || found.summary.name;
+    found.summary.updatedAt = new Date().toISOString();
+    return { ...found.summary };
+  }
+
+  /**
+   * Renomeia um arquivo pertencente a um projeto em memória no modo de prévia web.
+   */
+  public async renameProjectFile(
+    projectId: string,
+    fileId: string,
+    newFileName: string,
+  ): Promise<IExtractProject> {
+    const found = this.projects[projectId];
+    if (!found) {
+      throw new Error(`Projeto não encontrado: ${projectId}`);
+    }
+    const targetFile = found.files.find((file) => file.summary.fileId === fileId);
+    if (targetFile) {
+      targetFile.summary.fileName = newFileName.trim() || targetFile.summary.fileName;
+    }
+    found.summary.updatedAt = new Date().toISOString();
+    return structuredClone(found);
+  }
+
+  /**
+   * Remove um arquivo de um projeto em memória no modo de prévia web.
+   */
+  public async removeProjectFile(projectId: string, fileId: string): Promise<IExtractProject> {
+    const found = this.projects[projectId];
+    if (!found) {
+      throw new Error(`Projeto não encontrado: ${projectId}`);
+    }
+    found.files = found.files.filter((file) => file.summary.fileId !== fileId);
+    found.summary.fileCount = found.files.length;
+    found.summary.tableCount = found.files.reduce((acc, f) => acc + f.summary.tableCount, 0);
+    found.summary.totalIssues = found.files.reduce((acc, f) => acc + f.summary.totalIssues, 0);
+    found.summary.updatedAt = new Date().toISOString();
+    return structuredClone(found);
+  }
+
+  /**
+   * Exclui um projeto em memória no modo de prévia web.
+   */
+  public async deleteProject(projectId: string): Promise<void> {
+    delete this.projects[projectId];
+  }
+
+  /**
+   * Simula abertura do arquivo original de um projeto no modo de prévia web.
+   */
+  public async openProjectFile(_projectId: string, _fileId: string): Promise<void> {
+    // No modo web sem Electron, nenhuma ação externa de sistema é disparada
   }
 
   /**
@@ -400,6 +466,61 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   public async saveWorkingState(document: ICachedDocument): Promise<void> {
     // Salva clone profundo do estado editado para sobreviver à troca e reabertura de projetos
     this.documents[document.summary.id] = structuredClone(document);
+  }
+
+  /**
+   * Simula a criação de um projeto unificado a partir de um ou vários arquivos na prévia web.
+   */
+  public async ingestFilesAsProject(
+    files: Array<{ fileName: string; sourcePath: string }>,
+  ): Promise<IExtractProject> {
+    const firstFileName = files[0]?.fileName ?? 'Novo Projeto';
+    const projectName = firstFileName.replace(/\.(pdf|xlsx|xls|csv)$/i, '') || 'Novo Projeto';
+    const projectId = `proj-${Date.now().toString().slice(-6)}`;
+    const nowIso = new Date().toISOString();
+
+    const fileRecords: IProjectPdfFileRecord[] = files.map((file, index) => {
+      const templateDoc = structuredClone(
+        index % 2 === 0
+          ? this.documents['cache-servidores-2026']
+          : this.documents['cache-fornecedores-q4'],
+      );
+      const fileId = `file-${Date.now().toString().slice(-5)}-${index + 1}`;
+      return {
+        summary: {
+          fileId,
+          fileName: file.fileName,
+          sourcePath: file.sourcePath || file.fileName,
+          cachedPdfPath: `~/.extract/projects/${projectId}/files/${fileId}/original.pdf`,
+          addedAt: nowIso,
+          tableCount: templateDoc.tables.length,
+          totalRows: templateDoc.summary.totalRows,
+          totalIssues: templateDoc.summary.totalIssues,
+        },
+        diagnostics: templateDoc.diagnostics,
+        tables: templateDoc.tables,
+        mergeCandidates: templateDoc.mergeCandidates,
+      };
+    });
+
+    const project: IExtractProject = {
+      summary: {
+        projectId,
+        name: projectName,
+        projectDirectoryPath: `~/.extract/projects/${projectId}`,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        fileCount: fileRecords.length,
+        tableCount: fileRecords.reduce((acc, f) => acc + f.summary.tableCount, 0),
+        totalRows: fileRecords.reduce((acc, f) => acc + f.summary.totalRows, 0),
+        totalIssues: fileRecords.reduce((acc, f) => acc + f.summary.totalIssues, 0),
+      },
+      approvedPermissionKeys: [],
+      files: fileRecords,
+    };
+
+    this.projects[projectId] = project;
+    return structuredClone(project);
   }
 
   /**
@@ -602,8 +723,27 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
     agent: IAgentDescriptor,
     prompt: string,
     activeTable: IExtractedTable,
-    _options?: { projectId?: string; continuation?: IAgentToolContinuation },
+    options?: {
+      projectId?: string;
+      cloudDataApproved?: boolean;
+      continuation?: IAgentToolContinuation;
+    },
   ): Promise<IAgentTableCommandResponse> {
+    if (!options?.cloudDataApproved) {
+      return {
+        reply:
+          'O modelo precisa ler valores das células desta tabela para concluir o pedido. Escolha como deseja autorizar o envio:',
+        cloudConsentRequired: true,
+        steps: [
+          {
+            id: `st-preview-gate-${Date.now()}`,
+            label: 'Modelo solicitou leitura de células — aguardando autorização',
+            status: 'blocked',
+            scope: 'cloud',
+          },
+        ],
+      };
+    }
     // Identifica células inconsistentes atuais para propor uma correção demonstrativa verificável pelo validation-br
     const updatedCells: Array<{ rowId: string; columnId: string; nextValue: string }> = [];
 
@@ -704,5 +844,56 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
    */
   public async listToolsCatalog(): Promise<IToolDescriptorForUi[]> {
     return buildDefaultToolsCatalogDescriptors();
+  }
+
+  private agentPreferencesMemory: IAgentPreferences = { defaultAgent: null };
+  private readonly projectConversationsMemory = new Map<string, IChatConversationStoreSnapshot>();
+  public readonly decisionLogsMemory: IAgentDecisionLogEntry[] = [];
+
+  /**
+   * Registra em memória um evento estruturado de decisão ou feedback no modo de prévia.
+   */
+  public async appendDecisionLog(entry: IAgentDecisionLogEntry): Promise<void> {
+    this.decisionLogsMemory.push(JSON.parse(JSON.stringify(entry)) as IAgentDecisionLogEntry);
+  }
+
+  /**
+   * Carrega em memória/localStorage o agente padrão no modo de prévia em navegador.
+   */
+  public async loadAgentPreferences(): Promise<IAgentPreferences> {
+    return JSON.parse(JSON.stringify(this.agentPreferencesMemory)) as IAgentPreferences;
+  }
+
+  /**
+   * Salva em memória o agente padrão escolhido no modo de prévia em navegador.
+   */
+  public async saveAgentPreferences(preferences: IAgentPreferences): Promise<void> {
+    this.agentPreferencesMemory = JSON.parse(JSON.stringify(preferences)) as IAgentPreferences;
+  }
+
+  /**
+   * Carrega em memória as conversas de chat de um projeto no modo de prévia em navegador.
+   */
+  public async loadProjectConversations(
+    projectId: string,
+  ): Promise<IChatConversationStoreSnapshot> {
+    const existing = this.projectConversationsMemory.get(projectId);
+    if (!existing) {
+      return { activeConversationId: null, conversations: [] };
+    }
+    return JSON.parse(JSON.stringify(existing)) as IChatConversationStoreSnapshot;
+  }
+
+  /**
+   * Persiste em memória as conversas de chat de um projeto no modo de prévia em navegador.
+   */
+  public async saveProjectConversations(
+    projectId: string,
+    snapshot: IChatConversationStoreSnapshot,
+  ): Promise<void> {
+    this.projectConversationsMemory.set(
+      projectId,
+      JSON.parse(JSON.stringify(snapshot)) as IChatConversationStoreSnapshot,
+    );
   }
 }

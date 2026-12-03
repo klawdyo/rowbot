@@ -1,19 +1,9 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveDefaultExtractHomeDirectory } from '../../cache-storage/adapters/home-directory-cache.adapter';
+import { writeJsonAtomically } from '../../../shared/adapters/atomic-json-file.helper';
 import type { IStoredPermissionEntry } from '../domain/permission-rule.interface';
 import type { IPermissionRepositoryPort } from '../ports/permission-repository.port.interface';
-
-/**
- * Grava um arquivo JSON de forma atômica em ~/.extract/ evitando arquivos truncados.
- */
-async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
-  // Garante existência da pasta pai e usa escrita temporária seguida de rename
-  await mkdir(path.dirname(filePath), { recursive: true });
-  const tempPath = `${filePath}.${Date.now()}.${Math.random().toString(16).slice(2, 6)}.tmp`;
-  await writeFile(tempPath, `${JSON.stringify(data, null, 2)}\n`, 'utf-8');
-  await rename(tempPath, filePath);
-}
 
 /**
  * Persiste permissões aprovadas no escopo da máquina em ~/.extract/permissions.json (nunca em Documentos).
@@ -56,7 +46,7 @@ export class HomeDirectoryPermissionAdapter implements IPermissionRepositoryPort
         permissionKey: normalized,
         grantedAt: new Date().toISOString(),
       });
-      await writeJsonAtomic(this.permissionsFilePath, existing);
+      await writeJsonAtomically(this.permissionsFilePath, existing);
     }
     return existing;
   }
@@ -69,7 +59,7 @@ export class HomeDirectoryPermissionAdapter implements IPermissionRepositoryPort
     const normalized = permissionKey.trim();
     const existing = await this.listMachinePermissions();
     const filtered = existing.filter((entry) => entry.permissionKey !== normalized);
-    await writeJsonAtomic(this.permissionsFilePath, filtered);
+    await writeJsonAtomically(this.permissionsFilePath, filtered);
     return filtered;
   }
 }

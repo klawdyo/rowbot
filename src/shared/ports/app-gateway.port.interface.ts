@@ -1,7 +1,11 @@
 import type {
+  IAgentDecisionLogEntry,
   IAgentDescriptor,
+  IAgentPreferences,
   IAgentTableCommandResponse,
   IAgentToolContinuation,
+  IChatConversationStoreSnapshot,
+  IChatExecutionStep,
 } from '../../features/agent-chat/domain/agent-chat.interface';
 import type { IToolDescriptorForUi } from '../../features/agent-tools/domain/tool-definition.interface';
 import type {
@@ -27,11 +31,17 @@ export interface IAppGatewayPort {
   listRecentEntries(): Promise<ICacheEntrySummary[]>;
   listProjects(): Promise<IExtractProjectSummary[]>;
   loadProject(projectId: string): Promise<IExtractProject>;
+  renameProject(projectId: string, newName: string): Promise<IExtractProjectSummary>;
+  renameProjectFile(projectId: string, fileId: string, newFileName: string): Promise<IExtractProject>;
+  removeProjectFile(projectId: string, fileId: string): Promise<IExtractProject>;
+  deleteProject(projectId: string): Promise<void>;
+  openProjectFile(projectId: string, fileId: string): Promise<void>;
   loadCachedDocument(entryId: string): Promise<ICachedDocument>;
   deleteCachedEntry(entryId: string): Promise<void>;
   openOriginalPdf(entryId: string): Promise<void>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
   ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument>;
+  ingestFilesAsProject(files: Array<{ fileName: string; sourcePath: string }>): Promise<IExtractProject>;
   addPdfToProject(
     projectId: string,
     projectName: string,
@@ -56,7 +66,11 @@ export interface IAppGatewayPort {
     agent: IAgentDescriptor,
     prompt: string,
     activeTable: IExtractedTable,
-    options?: { projectId?: string; continuation?: IAgentToolContinuation },
+    options?: {
+      projectId?: string;
+      cloudDataApproved?: boolean;
+      continuation?: IAgentToolContinuation;
+    },
   ): Promise<IAgentTableCommandResponse>;
   listPermissions(projectId?: string): Promise<IPermissionSnapshot>;
   grantPermissions(
@@ -70,4 +84,13 @@ export interface IAppGatewayPort {
     projectId?: string,
   ): Promise<IPermissionSnapshot>;
   listToolsCatalog(): Promise<IToolDescriptorForUi[]>;
+  loadAgentPreferences(): Promise<IAgentPreferences>;
+  saveAgentPreferences(preferences: IAgentPreferences): Promise<void>;
+  loadProjectConversations(projectId: string): Promise<IChatConversationStoreSnapshot>;
+  saveProjectConversations(
+    projectId: string,
+    snapshot: IChatConversationStoreSnapshot,
+  ): Promise<void>;
+  appendDecisionLog?(entry: IAgentDecisionLogEntry): Promise<void>;
+  onAgentStepEvent?(listener: (step: IChatExecutionStep) => void): () => void;
 }

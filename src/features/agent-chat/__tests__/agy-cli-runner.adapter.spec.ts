@@ -68,6 +68,9 @@ describe('AgyCliRunnerAdapter (agy --dangerously-skip-permissions)', () => {
     );
     expect(args).toContain('--output-format');
     expect(args).toContain('stream-json');
+    expect(args).toContain('--print=Analisar');
+    // Garante que --print não capture --output-format como valor de prompt
+    expect(args.indexOf('--output-format')).toBeLessThan(args.indexOf('--print=Analisar'));
 
     // Testa parsing de eventos JSON por linha emitidos em streaming
     expect(parseAgyStreamJsonLine('{"type":"delta","text":"Olá "}')).toBe('Olá ');

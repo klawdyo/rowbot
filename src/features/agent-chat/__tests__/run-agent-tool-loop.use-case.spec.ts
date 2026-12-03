@@ -6,7 +6,7 @@ import { extractShellPermissionKeys } from '../../permissions/domain/permission-
 import type { IToolPermissionGuardPort } from '../../agent-tools/domain/tool-definition.interface';
 import type { IAgentDescriptor } from '../domain/agent-chat.interface';
 import type { IAgentRunnerPort } from '../ports/agent-runner.port.interface';
-import { RunAgentToolLoopUseCase } from '../application/run-agent-tool-loop.use-case';
+import { parseAgentTurnOutput, RunAgentToolLoopUseCase } from '../application/run-agent-tool-loop.use-case';
 
 /**
  * Cria uma tabela mínima para os testes do loop de ferramentas com o modelo.
@@ -172,5 +172,77 @@ describe('RunAgentToolLoopUseCase (Protocolo JSON Estruturado T12/T13)', () => {
     expect(shellExecSpy).toHaveBeenCalledTimes(1);
     expect(resumed.permissionRequest).toBeUndefined();
     expect(resumed.reply).toBe('Data obtida com sucesso.');
+  });
+
+  it('interpreta resposta final mesmo com códigos ANSI, quebras de linha literais ou chaves fora do JSON', () => {
+    const table = createSampleTable();
+    // Simula saída com código ANSI, texto introdutório contendo chaves e quebra de linha literal dentro de string JSON
+    const messyRaw =
+      '\u001b[32mLog {ignored}\u001b[0m\n{"type":"final","reply":"Linha 1\nLinha 2","patch":{"summary":"Ajuste","updatedCells":[{"rowId":"r1","columnId":"c1","nextValue":"123.456.789-09"}]}}';
+
+    const parsed = parseAgentTurnOutput(messyRaw, table);
+    expect(parsed.kind).toBe('final');
+    if (parsed.kind === 'final') {
+      expect(parsed.reply).toBe('Linha 1\nLinha 2');
+      expect(parsed.patch?.updatedCells).toHaveLength(1);
+    }
+  });
+
+  it('pausa apenas quando o modelo solicita leitura de dados (table.get_rows) sem aprovação prévia', async () => {
+    const registry = new ToolRegistryService();
+    const getRowsSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 'executed',
+      summary: '1 linha lida.',
+      stepLabel: 'table.get_rows (1 linha(s))',
+      data: { rows: [{ id: 'r1', cells: { c1: '12345678909' } }] },
+    });
+    registry.register({
+      id: 'table.get_rows',
+      title: 'Ler linhas',
+      category: 'table',
+      privacy: 'local-only',
+      description: 'Lê linhas da tabela.',
+      requiresPermission: false,
+      permissionKeyHint: 'local',
+      parameters: [],
+      examplePrompts: ['Ler linhas'],
+      execute: getRowsSpy,
+    });
+
+    const executeToolUseCase = new ExecuteAgentToolUseCase(registry);
+    const runPromptTurn = vi
+      .fn()
+      .mockResolvedValueOnce('{"type":"tool_call","toolId":"table.get_rows","args":{"limit":10}}')
+      .mockResolvedValueOnce('{"type":"final","reply":"Linhas analisadas."}');
+
+    const runner: IAgentRunnerPort = {
+      discoverInstalledAgents: vi.fn().mockResolvedValue([]),
+      runTableCommand: vi.fn(),
+      runPromptTurn,
+    };
+
+    const useCase = new RunAgentToolLoopUseCase(registry, executeToolUseCase, runner);
+    const paused = await useCase.execute({
+      agent: createSampleAgent(),
+      prompt: 'Veja os valores da tabela',
+      activeTable: createSampleTable(),
+      cloudDataApproved: false,
+    });
+
+    expect(paused.cloudConsentRequired).toBe(true);
+    expect(getRowsSpy).not.toHaveBeenCalled();
+
+    const resumed = await useCase.execute({
+      agent: createSampleAgent(),
+      prompt: 'Veja os valores da tabela',
+      activeTable: createSampleTable(),
+      cloudDataApproved: true,
+      continuation: paused.continuation,
+    });
+
+    expect(getRowsSpy).toHaveBeenCalledTimes(1);
+    expect(resumed.cloudConsentRequired).toBeUndefined();
+    expect(resumed.reply).toBe('Linhas analisadas.');
   });
 });

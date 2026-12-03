@@ -7,6 +7,7 @@ import type {
   IAgentDescriptor,
   IAgentTablePatchSummary,
 } from '../domain/agent-chat.interface';
+import { buildTableSchemaSummaryForMl } from '../domain/decision-log.builder';
 import type { IAgentPromptTurnOptions, IAgentRunnerPort } from '../ports/agent-runner.port.interface';
 
 /**
@@ -87,11 +88,14 @@ export function buildAgyCliArgs(
     ? [...agent.cliFlags]
     : ['--dangerously-skip-permissions', ...agent.cliFlags];
 
-  const args = [...flags, '--print', '--output-format', outputFormat];
+  // Define formato de saída antes do prompt para que --print não capture --output-format como valor
+  const args = [...flags, '--output-format', outputFormat];
   if (workDir) {
+    // Adiciona diretório de trabalho autorizado quando informado
     args.push('--add-dir', workDir);
   }
-  args.push(prompt);
+  // Anexa o prompt diretamente à flag --print para evitar ambiguidade no parser da CLI
+  args.push(`--print=${prompt}`);
   return args;
 }
 
@@ -356,12 +360,16 @@ export class AgyCliRunnerAdapter implements IAgentRunnerPort {
     activeTable: IExtractedTable,
     options: IAgentPromptTurnOptions = {},
   ): Promise<string> {
-    // Prepara diretório isolado e grava o snapshot da tabela ativa para consulta pelo agente
+    // Prepara diretório isolado e grava apenas os metadados de esquema (sem vazar linhas sensíveis por padrão)
     const targetDir =
       options.workDir ?? path.join(os.homedir(), '.extract', 'agent-workdir', activeTable.id);
     await mkdir(targetDir, { recursive: true });
-    const snapshotPath = path.join(targetDir, 'table-input.json');
-    await writeFile(snapshotPath, JSON.stringify(activeTable, null, 2), 'utf-8');
+    const schemaPath = path.join(targetDir, 'table-schema.json');
+    const schemaSummary = {
+      id: activeTable.id,
+      ...buildTableSchemaSummaryForMl(activeTable),
+    };
+    await writeFile(schemaPath, JSON.stringify(schemaSummary, null, 2), 'utf-8');
 
     const format = options.outputFormat ?? 'text';
     const args = buildAgyCliArgs(agent, prompt, targetDir, format);
