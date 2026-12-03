@@ -23,14 +23,13 @@ win:
 
 appx:
   applicationId: Rowbot
-  identityName: Rowbot.Rowbot
-  publisher: CN=Rowbot
-  publisherDisplayName: Rowbot
+  identityName: 46301IdeiaSoftware.Rowbot
+  publisher: CN=D07A8D36-E9B7-4FAE-9ADD-5A25F2E63FAF
+  publisherDisplayName: klawdyo.com
   displayName: Rowbot
   artifactName: Rowbot-${version}.${ext}
   languages:
     - pt-BR
-    - en-US
 
 publish:
   - provider: github
