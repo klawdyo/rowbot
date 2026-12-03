@@ -73,6 +73,58 @@ describe('HomeDirectoryProjectAdapter (Multi-PDF Projects in ~/.extract/projects
       expect(await repo.getProjectPermissions(project.summary.projectId)).toContain('shell:ls');
       await repo.revokeProjectPermission(project.summary.projectId, 'shell:ls');
       expect(await repo.getProjectPermissions(project.summary.projectId)).not.toContain('shell:ls');
+
+      // Testa renomeação do projeto e do arquivo no manifesto e índice
+      const renamedSummary = await repo.renameProject(project.summary.projectId, 'Matrículas Revisadas');
+      expect(renamedSummary.name).toBe('Matrículas Revisadas');
+      const listedAfterRename = await repo.listProjects();
+      expect(listedAfterRename.find((p) => p.projectId === project.summary.projectId)?.name).toBe(
+        'Matrículas Revisadas',
+      );
+
+      const firstFileId = updated.files[0].summary.fileId;
+      const projectAfterFileRename = await repo.renameProjectFile(
+        project.summary.projectId,
+        firstFileId,
+        'turma-a-revisada.pdf',
+      );
+      expect(
+        projectAfterFileRename.files.find((f) => f.summary.fileId === firstFileId)?.summary.fileName,
+      ).toBe('turma-a-revisada.pdf');
+
+      // Testa remoção de um arquivo individual mantendo o projeto e os totais consistentes
+      const projectAfterFileRemove = await repo.removeProjectFile(
+        project.summary.projectId,
+        firstFileId,
+      );
+      expect(projectAfterFileRemove.files.some((f) => f.summary.fileId === firstFileId)).toBe(false);
+      expect(projectAfterFileRemove.summary.fileCount).toBe(projectAfterFileRename.files.length - 1);
+
+      // Testa exclusão completa do projeto
+      await repo.deleteProject(project.summary.projectId);
+      const listedAfterDelete = await repo.listProjects();
+      expect(listedAfterDelete.find((p) => p.projectId === project.summary.projectId)).toBeUndefined();
+    } finally {
+      await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('ignores orphan index entries in listProjects and handles missing project.json cleanly on renameProject', async () => {
+    const tempDir = await mkdtemp(path.join(os.tmpdir(), 'extract-projects-orphan-'));
+    try {
+      const extractRoot = path.join(tempDir, '.extract');
+      const repo = new HomeDirectoryProjectAdapter(extractRoot);
+      const created = await repo.createProject('Projeto Temporário');
+
+      // Simula remoção manual da pasta do projeto no disco mantendo o índice desatualizado
+      await rm(created.summary.projectDirectoryPath, { recursive: true, force: true });
+
+      const listed = await repo.listProjects();
+      expect(listed.find((p) => p.projectId === created.summary.projectId)).toBeUndefined();
+
+      await expect(
+        repo.renameProject(created.summary.projectId, 'Novo Nome'),
+      ).rejects.toThrow(/não encontrado/i);
     } finally {
       await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }

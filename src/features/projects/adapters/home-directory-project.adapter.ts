@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveDefaultExtractHomeDirectory } from '../../cache-storage/adapters/home-directory-cache.adapter';
+import { writeJsonAtomically } from '../../../shared/adapters/atomic-json-file.helper';
 import type { IExtractPdfTablesOutput } from '../../pdf-extraction/application/extract-pdf-tables.use-case';
 import type {
   IExtractProject,
@@ -17,15 +18,8 @@ interface IStoredProjectManifest {
   fileSummaries: IProjectPdfFileSummary[];
 }
 
-/**
- * Grava um arquivo JSON de forma atômica (write-temp-then-rename) evitando corrupção em disco.
- */
-async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
-  await mkdir(path.dirname(filePath), { recursive: true });
-  const tempPath = `${filePath}.${Date.now()}.${Math.random().toString(16).slice(2, 6)}.tmp`;
-  await writeFile(tempPath, `${JSON.stringify(data, null, 2)}\n`, 'utf-8');
-  await rename(tempPath, filePath);
-}
+// Reutiliza o gravador atômico compartilhado mantendo compatibilidade nas chamadas internas
+const writeJsonAtomic = writeJsonAtomically;
 
 /**
  * Formata um slug limpo e curto para compor identificadores legíveis de projeto e arquivo.
@@ -70,7 +64,29 @@ export class HomeDirectoryProjectAdapter implements IProjectRepositoryPort {
     try {
       const raw = await readFile(indexPath, 'utf-8');
       const parsed = JSON.parse(raw) as IExtractProjectSummary[];
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+
+      // Filtra apenas projetos cujo manifesto project.json realmente existe no disco
+      const checks = await Promise.all(
+        parsed.map(async (item) => {
+          try {
+            await access(this.getProjectManifestPath(item.projectId));
+            return item;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const validProjects = checks.filter((item): item is IExtractProjectSummary => item !== null);
+
+      // Remove entradas órfãs do índice global para evitar erros em operações futuras
+      if (validProjects.length !== parsed.length) {
+        await writeJsonAtomic(indexPath, validProjects);
+      }
+
+      return validProjects;
     } catch {
       return [];
     }
@@ -236,6 +252,90 @@ export class HomeDirectoryProjectAdapter implements IProjectRepositoryPort {
   }
 
   /**
+   * Renomeia um projeto persistido atualizando o manifesto project.json e o índice global.
+   */
+  public async renameProject(projectId: string, newName: string): Promise<IExtractProjectSummary> {
+    const cleanName = newName.trim();
+    if (!cleanName) {
+      throw new Error('O nome do projeto não pode ficar vazio.');
+    }
+
+    // Atualiza o nome e o timestamp no manifesto do projeto
+    const manifest = await this.readProjectManifest(projectId);
+    manifest.summary.name = cleanName;
+    manifest.summary.updatedAt = new Date().toISOString();
+
+    await writeJsonAtomic(this.getProjectManifestPath(projectId), manifest);
+    await this.upsertProjectIndex(manifest.summary);
+    return manifest.summary;
+  }
+
+  /**
+   * Renomeia um arquivo pertencente a um projeto em project.json e working-state.json.
+   */
+  public async renameProjectFile(
+    projectId: string,
+    fileId: string,
+    newFileName: string,
+  ): Promise<IExtractProject> {
+    const cleanFileName = newFileName.trim();
+    if (!cleanFileName) {
+      throw new Error('O nome do arquivo não pode ficar vazio.');
+    }
+
+    // Atualiza o nome exibido no manifesto e no estado de trabalho do arquivo
+    const manifest = await this.readProjectManifest(projectId);
+    const fileDir = path.join(this.rootDir, 'projects', projectId, 'files', fileId);
+    const workingStatePath = path.join(fileDir, 'working-state.json');
+    const rawWorking = await readFile(workingStatePath, 'utf-8');
+    const fileRecord = JSON.parse(rawWorking) as IProjectPdfFileRecord;
+
+    fileRecord.summary.fileName = cleanFileName;
+    await writeJsonAtomic(workingStatePath, fileRecord);
+
+    manifest.fileSummaries = manifest.fileSummaries.map((item) =>
+      item.fileId === fileId ? { ...item, fileName: cleanFileName } : item,
+    );
+    manifest.summary.updatedAt = new Date().toISOString();
+
+    await writeJsonAtomic(this.getProjectManifestPath(projectId), manifest);
+    await this.upsertProjectIndex(manifest.summary);
+    return this.loadProject(projectId);
+  }
+
+  /**
+   * Remove um arquivo específico de um projeto, apagando seus dados em disco e recalculando os totais.
+   */
+  public async removeProjectFile(projectId: string, fileId: string): Promise<IExtractProject> {
+    const manifest = await this.readProjectManifest(projectId);
+    const remainingFiles = manifest.fileSummaries.filter((item) => item.fileId !== fileId);
+
+    // Apaga o diretório isolado do arquivo dentro do projeto
+    const fileDir = path.join(this.rootDir, 'projects', projectId, 'files', fileId);
+    await rm(fileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+
+    manifest.fileSummaries = remainingFiles;
+    this.recomputeManifestTotals(manifest);
+
+    await writeJsonAtomic(this.getProjectManifestPath(projectId), manifest);
+    await this.upsertProjectIndex(manifest.summary);
+    return this.loadProject(projectId);
+  }
+
+  /**
+   * Remove permanentemente um projeto do disco (~/.extract/projects/<projectId>) e do índice.
+   */
+  public async deleteProject(projectId: string): Promise<void> {
+    const projectDir = path.join(this.rootDir, 'projects', projectId);
+    await rm(projectDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+
+    // Remove o projeto do índice global projects-index.json
+    const existing = await this.listProjects();
+    const filtered = existing.filter((item) => item.projectId !== projectId);
+    await writeJsonAtomic(path.join(this.rootDir, 'projects-index.json'), filtered);
+  }
+
+  /**
    * Concede permissão persistente no escopo de um projeto para uma chave crua de ferramenta/comando.
    */
   public async grantProjectPermission(projectId: string, permissionKey: string): Promise<string[]> {
@@ -281,11 +381,44 @@ export class HomeDirectoryProjectAdapter implements IProjectRepositoryPort {
   }
 
   /**
-   * Lê o manifesto estrutural project.json do disco.
+   * Lê o manifesto estrutural project.json do disco, limpando entradas órfãs caso não exista.
    */
   private async readProjectManifest(projectId: string): Promise<IStoredProjectManifest> {
-    const raw = await readFile(this.getProjectManifestPath(projectId), 'utf-8');
-    return JSON.parse(raw) as IStoredProjectManifest;
+    const manifestPath = this.getProjectManifestPath(projectId);
+    try {
+      // Lê e desserializa o manifesto principal do projeto
+      const raw = await readFile(manifestPath, 'utf-8');
+      return JSON.parse(raw) as IStoredProjectManifest;
+    } catch (error) {
+      const errCode = (error as NodeJS.ErrnoException)?.code;
+      // Quando o manifesto não existe no disco, remove eventual registro órfão do índice e informa erro claro
+      if (errCode === 'ENOENT') {
+        await this.removeProjectFromIndex(projectId);
+        throw new Error(`Projeto "${projectId}" não encontrado no disco (project.json ausente).`);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Remove um projeto do arquivo projects-index.json sem exigir que sua pasta exista no disco.
+   */
+  private async removeProjectFromIndex(projectId: string): Promise<void> {
+    const indexPath = path.join(this.rootDir, 'projects-index.json');
+    try {
+      // Lê o índice atual e grava novamente sem o identificador informado
+      const raw = await readFile(indexPath, 'utf-8');
+      const parsed = JSON.parse(raw) as IExtractProjectSummary[];
+      if (!Array.isArray(parsed)) {
+        return;
+      }
+      const filtered = parsed.filter((item) => item.projectId !== projectId);
+      if (filtered.length !== parsed.length) {
+        await writeJsonAtomic(indexPath, filtered);
+      }
+    } catch {
+      // Ignora caso o índice ainda não exista
+    }
   }
 
   /**

@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAgentChatStore } from '../../agent-chat/store/use-agent-chat-store';
 import { useExportStore } from '../../xls-export/store/use-export-store';
 import { PreviewAppGatewayAdapter } from '../../../shared/adapters/preview-app-gateway.adapter';
@@ -162,5 +162,243 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     expect(exportStore.rowScope).toBe('valid-only');
     expect(exportStore.columns[1].columnId).toBe(firstColId);
     expect(exportStore.columns[1].included).toBe(false);
+  });
+
+  it('creates a single unified project when ingesting multiple files at once and adds dropped files to the active project', async () => {
+    const workspaceStore = useWorkspaceStore();
+
+    // Arrastar vários arquivos na tela inicial deve criar um único projeto contendo todos eles
+    await workspaceStore.ingestFiles([
+      { fileName: 'turma-a.pdf', sourcePath: 'turma-a.pdf' },
+      { fileName: 'planilha-b.xlsx', sourcePath: 'planilha-b.xlsx' },
+    ]);
+
+    expect(workspaceStore.openDocuments).toHaveLength(1);
+    expect(workspaceStore.activeView).toBe('table');
+    expect(workspaceStore.activeDocument?.summary.fileName).toBe('turma-a');
+    expect(workspaceStore.activeProjectFiles).toHaveLength(2);
+
+    // Arrastar outro arquivo com o projeto aberto deve adicionar ao mesmo projeto sem criar um novo
+    await workspaceStore.addFilesToActiveProject([
+      { fileName: 'complemento-c.csv', sourcePath: 'complemento-c.csv' },
+    ]);
+
+    expect(workspaceStore.openDocuments).toHaveLength(1);
+    expect(workspaceStore.activeProjectFiles).toHaveLength(3);
+  });
+
+  it('renames the project, an attached file and an extracted table', async () => {
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.ingestFiles([{ fileName: 'original.pdf', sourcePath: 'original.pdf' }]);
+
+    const docId = workspaceStore.activeDocument!.summary.id;
+    const fileId = workspaceStore.activeProjectFiles[0].summary.fileId;
+    const tableId = workspaceStore.activeTable!.id;
+
+    await workspaceStore.renameProject(docId, 'Projeto Editado');
+    expect(workspaceStore.activeDocument?.summary.fileName).toBe('Projeto Editado');
+
+    await workspaceStore.renameProjectFile(fileId, 'arquivo-renomeado.pdf');
+    expect(workspaceStore.activeProjectFiles[0].summary.fileName).toBe('arquivo-renomeado.pdf');
+
+    workspaceStore.renameTable(tableId, 'Tabela Renomeada');
+    expect(workspaceStore.activeTable?.name).toBe('Tabela Renomeada');
+
+    await workspaceStore.removeProjectFile(fileId);
+    expect(workspaceStore.activeProjectFiles.some((f) => f.summary.fileId === fileId)).toBe(false);
+  });
+
+  it('reverts project name and updates statusBanner when renameProject fails on disk', async () => {
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.ingestFiles([{ fileName: 'original.pdf', sourcePath: 'original.pdf' }]);
+
+    const docId = workspaceStore.activeDocument!.summary.id;
+    const originalName = workspaceStore.activeDocument!.summary.fileName;
+
+    const gateway = new PreviewAppGatewayAdapter();
+    vi.spyOn(gateway, 'renameProject').mockRejectedValueOnce(
+      new Error('Projeto "original-32a1b27" não encontrado no disco.'),
+    );
+    setAppGateway(gateway);
+
+    await expect(workspaceStore.renameProject(docId, 'Nome Inválido')).resolves.toBeUndefined();
+    expect(workspaceStore.activeDocument?.summary.fileName).toBe(originalName);
+    expect(workspaceStore.statusBanner).toMatch(/Não foi possível renomear o projeto/i);
+  });
+
+  it('updates activeTable in workspaceStore when agent tool loop returns updatedTable and unwraps raw final JSON reply', async () => {
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.loadRecentEntries();
+    await workspaceStore.openCachedDocument('cache-servidores-2026');
+
+    const activeTable = workspaceStore.activeTable!;
+    const firstRow = activeTable.rows[0];
+    const targetColId = activeTable.columns[0].id;
+
+    // Simula resposta do backend onde table.update_cells atualizou a tabela e o reply veio em envelope JSON
+    const updatedTable = JSON.parse(JSON.stringify(activeTable)) as typeof activeTable;
+    updatedTable.rows[0].cells[targetColId] = 'aprovado 96,46';
+
+    const gateway = new PreviewAppGatewayAdapter();
+    vi.spyOn(gateway, 'runAgentTableCommand').mockImplementation(
+      async (_agent, _prompt, _table, options) => {
+        if (!options?.cloudDataApproved) {
+          return { reply: 'Consentimento necessário.', cloudConsentRequired: true };
+        }
+        return {
+          reply: JSON.stringify({
+            type: 'final',
+            reply: 'Coluna atualizada com sucesso.',
+            patch: {
+              summary: '1 célula atualizada',
+              updatedCells: [{ rowId: firstRow.id, columnId: targetColId, nextValue: 'aprovado 96,46' }],
+            },
+          }),
+          steps: [
+            { id: 'st-1', label: 'table.update_cells (1 célula(s))', status: 'done', scope: 'local' },
+          ],
+          updatedTable,
+        };
+      },
+    );
+    setAppGateway(gateway);
+
+    const chatStore = useAgentChatStore();
+    await chatStore.openAndDiscoverAgents();
+    chatStore.selectAgent(chatStore.availableAgents[0]);
+
+    await chatStore.sendPrompt('Atualize a primeira coluna para aprovado', activeTable);
+    const consentMsg = chatStore.messages.find((m) => m.consentRequest?.status === 'pending');
+    expect(consentMsg).toBeDefined();
+
+    await chatStore.approveCloudConsent(consentMsg!.consentRequest!.requestId, activeTable);
+
+    // A tabela ativa na UI deve refletir imediatamente a alteração executada pela ferramenta
+    expect(workspaceStore.activeTable?.rows[0].cells[targetColId]).toBe('aprovado 96,46');
+
+    // A mensagem do assistente deve exibir o texto limpo, nunca o JSON bruto de protocolo
+    const lastAssistantMsg = chatStore.messages[chatStore.messages.length - 1];
+    expect(lastAssistantMsg.content).toBe('Coluna atualizada com sucesso.');
+    expect(lastAssistantMsg.patch?.applied).toBe(true);
+  });
+
+  it('persists last selected agent as global default and restores multiple project conversations across restarts', async () => {
+    const gateway = new PreviewAppGatewayAdapter();
+    setAppGateway(gateway);
+
+    const chatStore = useAgentChatStore();
+    await chatStore.openAndDiscoverAgents();
+    const chosen = chatStore.availableAgents[1] ?? chatStore.availableAgents[0];
+    chatStore.selectAgent(chosen);
+
+    // Carrega conversas de um projeto e cria uma segunda conversa para isolar contexto
+    await chatStore.loadConversationsForProject('proj-alpha');
+    expect(chatStore.conversations).toHaveLength(1);
+    chatStore.messages.push({
+      id: 'm1',
+      role: 'user',
+      content: 'Primeira conversa',
+      timestamp: '14:50',
+    });
+
+    await chatStore.createNewConversation();
+    expect(chatStore.conversations).toHaveLength(2);
+    chatStore.messages.push({
+      id: 'm2',
+      role: 'user',
+      content: 'Segunda conversa',
+      timestamp: '14:51',
+    });
+
+    // Simula reinício do app com nova instância Pinia usando o mesmo gateway persistente
+    setActivePinia(createPinia());
+    const restartedChatStore = useAgentChatStore();
+    await restartedChatStore.initializeAgentPreferences();
+    expect(restartedChatStore.selectedAgent?.id).toBe(chosen.id);
+
+    await restartedChatStore.loadConversationsForProject('proj-alpha');
+    expect(restartedChatStore.conversations).toHaveLength(2);
+    expect(restartedChatStore.messages[0].content).toBe('Segunda conversa');
+
+    restartedChatStore.selectConversation(restartedChatStore.conversations[0].id);
+    expect(restartedChatStore.messages[0].content).toBe('Primeira conversa');
+  });
+
+  it('supports once, chat and project scopes for cloud data consent without re-prompting when already allowed', async () => {
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.loadRecentEntries();
+    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    const activeTable = workspaceStore.activeTable!;
+
+    const gateway = new PreviewAppGatewayAdapter();
+    const runSpy = vi
+      .spyOn(gateway, 'runAgentTableCommand')
+      .mockImplementation(async (_agent, _prompt, _table, options) => {
+        if (!options?.cloudDataApproved) {
+          return { reply: 'Preciso ler células.', cloudConsentRequired: true };
+        }
+        return { reply: 'Concluído.' };
+      });
+    setAppGateway(gateway);
+
+    const chatStore = useAgentChatStore();
+    await chatStore.openAndDiscoverAgents();
+    chatStore.selectAgent(chatStore.availableAgents[0]);
+    await chatStore.loadConversationsForProject(workspaceStore.activeDocumentId!);
+
+    // Primeiro envio pede consentimento quando o modelo tenta ler dados; "sempre neste chat" libera os próximos
+    await chatStore.sendPrompt('Analisar tabela inteira', activeTable);
+    const firstConsent = chatStore.messages.find((m) => m.consentRequest?.status === 'pending');
+    expect(firstConsent).toBeDefined();
+
+    await chatStore.resolveCloudConsent(firstConsent!.consentRequest!.requestId, 'chat', activeTable);
+    expect(runSpy).toHaveBeenCalledTimes(2);
+
+    await chatStore.sendPrompt('Segundo pedido no mesmo chat', activeTable);
+    expect(runSpy).toHaveBeenCalledTimes(3);
+
+    // Nova conversa ainda pede até autorizar "sempre neste projeto"
+    await chatStore.createNewConversation();
+    await chatStore.sendPrompt('Pedido na nova conversa', activeTable);
+    const secondConsent = chatStore.messages.find((m) => m.consentRequest?.status === 'pending');
+    expect(secondConsent).toBeDefined();
+
+    await chatStore.resolveCloudConsent(secondConsent!.consentRequest!.requestId, 'project', activeTable);
+    expect(runSpy).toHaveBeenCalledTimes(5);
+
+    // Terceira conversa no mesmo projeto já herda a permissão de projeto sem perguntar novamente
+    await chatStore.createNewConversation();
+    await chatStore.sendPrompt('Pedido na terceira conversa', activeTable);
+    expect(runSpy).toHaveBeenCalledTimes(6);
+  });
+
+  it('logs local shortcuts and user correction/rejection feedback into decision logs for ML', async () => {
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    const activeTable = workspaceStore.activeTable!;
+
+    const gateway = new PreviewAppGatewayAdapter();
+    vi.spyOn(gateway, 'runAgentTableCommand').mockResolvedValue({
+      reply: 'Concluído.',
+      decisionLogEntryId: 'dec-cloud-1',
+    });
+    setAppGateway(gateway);
+
+    const chatStore = useAgentChatStore();
+    await chatStore.loadConversationsForProject(workspaceStore.activeDocumentId!);
+
+    // 1. Atalho local sem agente deve ser registrado com resolutionTarget="local-only"
+    await chatStore.sendPrompt('Formatar CPFs com pontos e traço', activeTable);
+    expect(gateway.decisionLogsMemory.some((l) => l.sourceRoute === 'local-shortcut' && l.resolutionTarget === 'local-only')).toBe(true);
+
+    // 2. Correção explícita do usuário após resposta vinculada deve gerar evento "user-corrected"
+    await chatStore.openAndDiscoverAgents();
+    chatStore.selectAgent(chatStore.availableAgents[0]);
+    await chatStore.sendPrompt('Mude o nome da coluna', activeTable);
+    await chatStore.sendPrompt('Você errou, não fez o que pedi', activeTable);
+
+    const feedbackLog = gateway.decisionLogsMemory.find((l) => l.outcomeStatus === 'user-corrected');
+    expect(feedbackLog).toBeDefined();
+    expect(feedbackLog?.relatedEntryId).toBe('dec-cloud-1');
   });
 });

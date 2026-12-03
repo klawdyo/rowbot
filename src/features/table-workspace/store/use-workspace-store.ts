@@ -6,6 +6,10 @@ import type {
   IColumnFormatExecutionResult,
 } from '../../data-validation/domain/column-format-mode.interface';
 import { applyDeterministicFormatToColumn } from '../../data-validation/domain/deterministic-column-formatter.service';
+import {
+  addColumnToTable,
+  type IAddColumnOptions,
+} from '../../data-validation/domain/table-column-operations.service';
 import { auditTableColumns } from '../../data-validation/domain/validation-br.service';
 import type {
   IAttachedProjectFile,
@@ -225,7 +229,59 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
-   * Abre um projeto multi-PDF salvo em ~/.extract/projects/ na Title Bar com todos os seus arquivos e tabelas.
+   * Converte um IExtractProject persistido em um ICachedDocument pronto para exibição nas abas do workspace.
+   */
+  function mapProjectToDocument(project: import('../../projects/domain/extract-project.interface').IExtractProject): ICachedDocument {
+    const attachedFiles: IAttachedProjectFile[] = [];
+    const combinedTables: IExtractedTable[] = [];
+
+    for (const fileRecord of project.files) {
+      const prefix = fileRecord.summary.fileId;
+      const baseName = fileRecord.summary.fileName.replace(/\.(pdf|xlsx|xls|csv)$/i, '');
+      const stampedTables = fileRecord.tables.map((tbl, idx) => ({
+        ...tbl,
+        id: tbl.id.startsWith(prefix) ? tbl.id : `${prefix}-${tbl.id}-${idx + 1}`,
+        name: tbl.name.includes(baseName) ? tbl.name : `${baseName} · ${tbl.name}`,
+      }));
+
+      combinedTables.push(...stampedTables);
+      attachedFiles.push({
+        summary: {
+          ...fileRecord.summary,
+          tableCount: stampedTables.length,
+        },
+        diagnostics: fileRecord.diagnostics,
+        tableIds: stampedTables.map((tbl) => tbl.id),
+      });
+    }
+
+    const firstFile = project.files[0];
+    return {
+      projectId: project.summary.projectId,
+      summary: {
+        id: project.summary.projectId,
+        fileName: project.summary.name,
+        sourcePath: project.summary.projectDirectoryPath,
+        cacheDirectoryPath: project.summary.projectDirectoryPath,
+        analyzedAt: project.summary.updatedAt,
+        tableCount: combinedTables.length,
+        totalRows: combinedTables.reduce((acc, tbl) => acc + tbl.rows.length, 0),
+        totalIssues: combinedTables.reduce((acc, tbl) => acc + tbl.issues.length, 0),
+      },
+      diagnostics: firstFile?.diagnostics ?? {
+        totalPages: 0,
+        repeatedHeadersRemoved: 0,
+        discardedTextBlocks: 0,
+        heuristicProfile: 'standard',
+      },
+      tables: combinedTables,
+      mergeCandidates: firstFile?.mergeCandidates ?? [],
+      attachedFiles,
+    };
+  }
+
+  /**
+   * Abre um projeto salvo em ~/.extract/projects/ na Title Bar com todos os seus arquivos e tabelas.
    */
   async function openProject(projectId: string): Promise<void> {
     // Se o projeto já está aberto na Title Bar, apenas alterna o foco para ele
@@ -241,57 +297,10 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     isBusy.value = true;
     try {
       const project = await getAppGateway().loadProject(projectId);
-
-      // Consolida tabelas e arquivos anexados do projeto com IDs únicos por arquivo
-      const attachedFiles: IAttachedProjectFile[] = [];
-      const combinedTables: IExtractedTable[] = [];
-
-      for (const fileRecord of project.files) {
-        const prefix = fileRecord.summary.fileId;
-        const baseName = fileRecord.summary.fileName.replace(/\.pdf$/i, '');
-        const stampedTables = fileRecord.tables.map((tbl, idx) => ({
-          ...tbl,
-          id: tbl.id.startsWith(prefix) ? tbl.id : `${prefix}-${tbl.id}-${idx + 1}`,
-          name: tbl.name.includes(baseName) ? tbl.name : `${baseName} · ${tbl.name}`,
-        }));
-
-        combinedTables.push(...stampedTables);
-        attachedFiles.push({
-          summary: {
-            ...fileRecord.summary,
-            tableCount: stampedTables.length,
-          },
-          diagnostics: fileRecord.diagnostics,
-          tableIds: stampedTables.map((tbl) => tbl.id),
-        });
-      }
-
-      const firstFile = project.files[0];
-      const projectDocument: ICachedDocument = {
-        projectId: project.summary.projectId,
-        summary: {
-          id: project.summary.projectId,
-          fileName: project.summary.name,
-          sourcePath: project.summary.projectDirectoryPath,
-          cacheDirectoryPath: project.summary.projectDirectoryPath,
-          analyzedAt: project.summary.updatedAt,
-          tableCount: combinedTables.length,
-          totalRows: combinedTables.reduce((acc, tbl) => acc + tbl.rows.length, 0),
-          totalIssues: combinedTables.reduce((acc, tbl) => acc + tbl.issues.length, 0),
-        },
-        diagnostics: firstFile?.diagnostics ?? {
-          totalPages: 0,
-          repeatedHeadersRemoved: 0,
-          discardedTextBlocks: 0,
-          heuristicProfile: 'standard',
-        },
-        tables: combinedTables,
-        mergeCandidates: firstFile?.mergeCandidates ?? [],
-        attachedFiles,
-      };
+      const projectDocument = mapProjectToDocument(project);
 
       attachOpenedDocument(projectDocument);
-      statusBanner.value = `Projeto "${project.summary.name}" aberto (${project.files.length} arquivo(s), ${combinedTables.length} tabela(s)).`;
+      statusBanner.value = `Projeto "${project.summary.name}" aberto (${project.files.length} arquivo(s), ${projectDocument.tables.length} tabela(s)).`;
     } finally {
       isBusy.value = false;
     }
@@ -340,18 +349,200 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
-   * Processa um arquivo PDF arrastado ou escolhido, armazena em ~/.extract e abre como projeto na Title Bar.
+   * Processa um ou vários arquivos (PDF, Excel ou CSV) e cria um único projeto unificado na Title Bar.
    */
-  async function ingestPdfFile(fileName: string, sourcePath = ''): Promise<void> {
+  async function ingestFiles(
+    files: Array<{ fileName: string; sourcePath: string }>,
+  ): Promise<void> {
+    if (files.length === 0) {
+      return;
+    }
     isBusy.value = true;
     try {
-      const document = await getAppGateway().ingestPdfFile(fileName, sourcePath);
-      attachOpenedDocument(document);
+      const project = await getAppGateway().ingestFilesAsProject(files);
+      const projectDocument = mapProjectToDocument(project);
+      attachOpenedDocument(projectDocument);
       await loadRecentEntries();
-      statusBanner.value = `PDF "${fileName}" salvo em ${document.summary.cacheDirectoryPath} e extraído com sucesso.`;
+      statusBanner.value = `Projeto "${project.summary.name}" criado com ${project.files.length} arquivo(s) e ${projectDocument.tables.length} tabela(s).`;
     } finally {
       isBusy.value = false;
     }
+  }
+
+  /**
+   * Processa um arquivo arrastado ou escolhido, armazena em ~/.extract e abre como projeto na Title Bar.
+   */
+  async function ingestPdfFile(fileName: string, sourcePath = ''): Promise<void> {
+    await ingestFiles([{ fileName, sourcePath: sourcePath || fileName }]);
+  }
+
+  /**
+   * Adiciona múltiplos arquivos de uma vez ao projeto atualmente aberto sem criar um novo projeto.
+   */
+  async function addFilesToActiveProject(
+    files: Array<{ fileName: string; sourcePath: string }>,
+  ): Promise<void> {
+    if (files.length === 0) {
+      return;
+    }
+    if (!activeDocument.value) {
+      await ingestFiles(files);
+      return;
+    }
+
+    for (const file of files) {
+      await addPdfToActiveProject(file.fileName, file.sourcePath);
+    }
+    await loadRecentEntries();
+  }
+
+  /**
+   * Renomeia o projeto aberto (e seu registro em ~/.extract/projects/) sem alterar os arquivos originais.
+   */
+  async function renameProject(docId: string, newName: string): Promise<void> {
+    const cleanName = newName.trim();
+    if (!cleanName) {
+      return;
+    }
+    const targetDoc = openDocuments.value.find(
+      (doc) => doc.summary.id === docId || doc.projectId === docId,
+    );
+    const projectId = targetDoc?.projectId ?? docId;
+    const previousName = targetDoc?.summary.fileName;
+
+    // Atualiza temporariamente o nome exibido na aba para resposta imediata na interface
+    if (targetDoc) {
+      targetDoc.summary.fileName = cleanName;
+    }
+
+    const isProject =
+      Boolean(targetDoc?.projectId) ||
+      recentProjects.value.some((proj) => proj.projectId === projectId);
+
+    try {
+      // Persiste o novo nome no manifesto do projeto ou no estado do documento legado
+      if (isProject) {
+        await getAppGateway().renameProject(projectId, cleanName);
+        await loadRecentEntries();
+      } else if (targetDoc) {
+        persistActiveDocument();
+      }
+      statusBanner.value = `Projeto renomeado para "${cleanName}".`;
+    } catch (error) {
+      // Restaura o nome anterior e sincroniza recentes caso a persistência em disco falhe
+      if (targetDoc && previousName !== undefined) {
+        targetDoc.summary.fileName = previousName;
+      }
+      await loadRecentEntries().catch(() => undefined);
+      const message = error instanceof Error ? error.message : String(error);
+      statusBanner.value = `Não foi possível renomear o projeto: ${message}`;
+    }
+  }
+
+  /**
+   * Renomeia um arquivo dentro do projeto ativo e atualiza o índice em disco.
+   */
+  async function renameProjectFile(fileId: string, newFileName: string): Promise<void> {
+    const cleanName = newFileName.trim();
+    const doc = activeDocument.value;
+    if (!cleanName || !doc) {
+      return;
+    }
+
+    const targetFile = doc.attachedFiles?.find((file) => file.summary.fileId === fileId);
+    if (!targetFile) {
+      return;
+    }
+
+    targetFile.summary.fileName = cleanName;
+
+    if (doc.projectId) {
+      await getAppGateway().renameProjectFile(doc.projectId, fileId, cleanName);
+      await loadRecentEntries();
+    } else {
+      persistActiveDocument();
+    }
+    statusBanner.value = `Arquivo renomeado para "${cleanName}".`;
+  }
+
+  /**
+   * Remove um arquivo e suas tabelas do projeto ativo, atualizando abas abertas e índice em disco.
+   */
+  async function removeProjectFile(fileId: string): Promise<void> {
+    const doc = activeDocument.value;
+    if (!doc || !doc.attachedFiles) {
+      return;
+    }
+
+    const targetFile = doc.attachedFiles.find((file) => file.summary.fileId === fileId);
+    if (!targetFile) {
+      return;
+    }
+
+    const removedTableIds = new Set(targetFile.tableIds);
+    doc.attachedFiles = doc.attachedFiles.filter((file) => file.summary.fileId !== fileId);
+    doc.tables = doc.tables.filter((tbl) => !removedTableIds.has(tbl.id));
+
+    const openIds = (openTableIdsByDoc.value[doc.summary.id] ?? []).filter(
+      (id) => !removedTableIds.has(id),
+    );
+    openTableIdsByDoc.value[doc.summary.id] = openIds;
+
+    if (removedTableIds.has(activeTableIdByDoc.value[doc.summary.id] ?? '')) {
+      activeTableIdByDoc.value[doc.summary.id] = openIds[0] ?? doc.tables[0]?.id ?? null;
+    }
+
+    syncDocumentSummaryCounts();
+
+    if (doc.projectId) {
+      await getAppGateway().removeProjectFile(doc.projectId, fileId);
+      await loadRecentEntries();
+    } else {
+      persistActiveDocument();
+    }
+    statusBanner.value = `Arquivo "${targetFile.summary.fileName}" removido do projeto.`;
+  }
+
+  /**
+   * Renomeia uma tabela específica dentro do projeto ativo e persiste em working-state.json.
+   */
+  function renameTable(tableId: string, newTableName: string): void {
+    const cleanName = newTableName.trim();
+    const doc = activeDocument.value;
+    if (!cleanName || !doc) {
+      return;
+    }
+
+    const targetTable = doc.tables.find((tbl) => tbl.id === tableId);
+    if (!targetTable) {
+      return;
+    }
+
+    targetTable.name = cleanName;
+    persistActiveDocument();
+    statusBanner.value = `Tabela renomeada para "${cleanName}".`;
+  }
+
+  /**
+   * Exclui um projeto salvo em ~/.extract/projects/, fecha sua aba se estiver aberta e atualiza Recentes.
+   */
+  async function deleteProject(projectId: string): Promise<void> {
+    await getAppGateway().deleteProject(projectId);
+    const openMatch = openDocuments.value.find(
+      (doc) => doc.projectId === projectId || doc.summary.id === projectId,
+    );
+    if (openMatch) {
+      closeProjectTab(openMatch.summary.id);
+    }
+    await loadRecentEntries();
+    statusBanner.value = 'Projeto removido do histórico.';
+  }
+
+  /**
+   * Abre o arquivo original salvo dentro de um projeto no visualizador padrão do sistema.
+   */
+  async function openProjectFile(projectId: string, fileId: string): Promise<void> {
+    await getAppGateway().openProjectFile(projectId, fileId);
   }
 
   /**
@@ -461,7 +652,7 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
       );
       attachOpenedDocument(updated);
       await loadRecentEntries();
-      statusBanner.value = `PDF reprocessado a partir do cache com o perfil "${profile}".`;
+      statusBanner.value = `Arquivo reprocessado a partir do cache com o perfil "${profile}".`;
     } finally {
       isBusy.value = false;
     }
@@ -692,6 +883,41 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
+   * Sincroniza no workspace ativo uma tabela já atualizada pelas ferramentas locais no processo Main.
+   */
+  function applyBackendTableUpdate(updatedTable: IExtractedTable): void {
+    const doc = activeDocument.value;
+    if (!doc) {
+      return;
+    }
+
+    // Substitui a tabela correspondente na lista do documento ativo para disparar reatividade na grade
+    const targetIndex = doc.tables.findIndex((tbl) => tbl.id === updatedTable.id);
+    if (targetIndex < 0) {
+      return;
+    }
+
+    doc.tables.splice(targetIndex, 1, updatedTable);
+    syncDocumentSummaryCounts();
+    persistActiveDocument();
+    statusBanner.value = `Tabela "${updatedTable.name}" atualizada pelo agente.`;
+  }
+
+  /**
+   * Adiciona uma nova coluna determinística na posição solicitada (antes, depois, início, fim ou índice) e salva o estado.
+   */
+  function addColumn(options: IAddColumnOptions): void {
+    const table = activeTable.value;
+    if (!table) {
+      return;
+    }
+    const created = addColumnToTable(table, options);
+    syncDocumentSummaryCounts();
+    persistActiveDocument();
+    statusBanner.value = `Coluna "${created.header}" adicionada à tabela.`;
+  }
+
+  /**
    * Reclassifica o tipo semântico de uma coluna, regera imediatamente a validação e salva o estado.
    */
   function setColumnSemanticType(columnId: string, nextType: SemanticColumnType): void {
@@ -809,8 +1035,16 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     openCachedDocument,
     deleteCachedEntry,
     openOriginalPdf,
+    ingestFiles,
     ingestPdfFile,
+    addFilesToActiveProject,
     addPdfToActiveProject,
+    renameProject,
+    renameProjectFile,
+    removeProjectFile,
+    renameTable,
+    deleteProject,
+    openProjectFile,
     focusProjectFile,
     reprocessActiveDocument,
     activateProjectTab,
@@ -824,6 +1058,8 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     keepTablesSeparate,
     updateCellValue,
     applyAgentCellUpdates,
+    applyBackendTableUpdate,
+    addColumn,
     setColumnSemanticType,
     formatColumnDeterministically,
     saveTableExportPreferences,

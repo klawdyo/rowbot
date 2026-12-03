@@ -19,6 +19,10 @@ export interface IProjectRepositoryPort {
     extraction: IExtractPdfTablesOutput,
   ): Promise<{ project: IExtractProject; addedFile: IProjectPdfFileRecord }>;
   saveFileWorkingState(projectId: string, fileRecord: IProjectPdfFileRecord): Promise<IExtractProject>;
+  renameProject(projectId: string, newName: string): Promise<IExtractProjectSummary>;
+  renameProjectFile(projectId: string, fileId: string, newFileName: string): Promise<IExtractProject>;
+  removeProjectFile(projectId: string, fileId: string): Promise<IExtractProject>;
+  deleteProject(projectId: string): Promise<void>;
   grantProjectPermission(projectId: string, permissionKey: string): Promise<string[]>;
   revokeProjectPermission(projectId: string, permissionKey: string): Promise<string[]>;
   getProjectPermissions(projectId: string): Promise<string[]>;
