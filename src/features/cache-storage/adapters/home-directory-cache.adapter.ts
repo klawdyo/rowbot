@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
+import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { IExtractPdfTablesOutput } from '../../pdf-extraction/application/extract-pdf-tables.use-case';
@@ -8,17 +9,7 @@ import type {
   ICachedDocument,
 } from '../domain/cache-entry.interface';
 import type { ICacheRepositoryPort } from '../ports/cache-repository.port.interface';
-
-/**
- * Grava um arquivo JSON de forma atômica usando arquivo temporário seguido de rename para evitar corrupção.
- */
-async function writeJsonAtomically(targetPath: string, payload: unknown): Promise<void> {
-  // Garante existência do diretório pai antes de criar o arquivo temporário
-  await mkdir(path.dirname(targetPath), { recursive: true });
-  const tempPath = `${targetPath}.${Date.now()}.tmp`;
-  await writeFile(tempPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8');
-  await rename(tempPath, targetPath);
-}
+import { writeJsonAtomically } from '../../../shared/adapters/atomic-json-file.helper';
 
 /**
  * Formata uma data ISO em rótulo compacto legível para a lista de recentes.
@@ -34,11 +25,23 @@ function formatTimestampLabel(date: Date): string {
 }
 
 /**
- * Resolve o diretório padrão ~/.extract diretamente na pasta home do usuário (nunca em Documentos).
+ * Resolve o diretório padrão de dados do Rowbot em AppData do usuário (nunca em Documentos).
  */
 export function resolveDefaultExtractHomeDirectory(): string {
-  // Usa exclusivamente os.homedir() conforme regra pétrea de armazenamento
-  return path.join(os.homedir(), '.extract');
+  // No Windows, persiste em %APPDATA%\Rowbot dentro da pasta do usuário (nunca em Documentos)
+  if (process.platform === 'win32') {
+    const appDataDir = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    return path.join(appDataDir, 'Rowbot');
+  }
+
+  // No macOS, segue o padrão ~/Library/Application Support/Rowbot
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'Rowbot');
+  }
+
+  // No Linux/outros Unix, utiliza XDG_CONFIG_HOME ou ~/.config/Rowbot
+  const configDir = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  return path.join(configDir, 'Rowbot');
 }
 
 /**
@@ -64,11 +67,24 @@ export class HomeDirectoryCacheAdapter implements ICacheRepositoryPort {
   }
 
   /**
-   * Retorna o caminho absoluto da cópia preservada do PDF original para uma entrada em cache.
+   * Retorna o caminho absoluto da cópia preservada do arquivo original (.pdf, .xlsx, .xls, .csv) no cache.
    */
   public getCachedPdfPath(entryId: string): string {
-    // Aponta sempre para original.pdf dentro da pasta da entrada no cache
-    return path.join(this.rootDir, 'cache', entryId, 'original.pdf');
+    const entryDir = path.join(this.rootDir, 'cache', entryId);
+
+    // Procura o arquivo original preservado independente da extensão (original.pdf, original.xlsx, etc.)
+    try {
+      const files = readdirSync(entryDir);
+      const originalFile = files.find((name) => /^original\.[^.]+$/i.test(name));
+      if (originalFile) {
+        return path.join(entryDir, originalFile);
+      }
+    } catch {
+      // Ignora erro de leitura quando o diretório ainda não existe e usa o fallback padrão
+    }
+
+    // Fallback padrão para entradas legadas ou ainda não gravadas
+    return path.join(entryDir, 'original.pdf');
   }
 
   /**

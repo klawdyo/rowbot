@@ -12,10 +12,15 @@ import { ReprocessCachedPdfUseCase } from '../application/reprocess-cached-pdf.u
 import { SaveExtractionCacheUseCase } from '../application/save-extraction-cache.use-case';
 
 describe('HomeDirectoryCacheAdapter (~/.extract/)', () => {
-  it('resolves the default root directory directly under user home and never inside Documents', () => {
-    // Valida a regra pétrea de armazenamento exclusivo em ~/.extract/ fora da pasta Documentos
+  it('resolves the default root directory inside user AppData/app data and never inside Documents', () => {
+    // Valida armazenamento exclusivo em AppData do usuário (nunca na pasta Documentos)
     const resolved = resolveDefaultExtractHomeDirectory();
-    expect(resolved).toBe(path.join(os.homedir(), '.extract'));
+    if (process.platform === 'win32') {
+      const expectedAppData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+      expect(resolved).toBe(path.join(expectedAppData, 'Rowbot'));
+    } else {
+      expect(resolved.endsWith('Rowbot')).toBe(true);
+    }
     expect(resolved.toLowerCase()).not.toContain('documents');
     expect(resolved.toLowerCase()).not.toContain('documentos');
   });
@@ -122,6 +127,52 @@ describe('HomeDirectoryCacheAdapter (~/.extract/)', () => {
 
       await deleteUc.execute(saved.summary.id);
       expect(await listUc.execute()).toHaveLength(0);
+    } finally {
+      await rm(sandboxRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('resolve original.xlsx no cache e reprocessa planilha sem exigir original.pdf', async () => {
+    const sandboxRoot = await mkdtemp(path.join(os.tmpdir(), 'extract-cache-xlsx-'));
+    const sourceXlsx = path.join(sandboxRoot, 'frequencias_2026-11.xlsx');
+    await writeFile(sourceXlsx, Buffer.from('fake-xlsx-binary-content'));
+
+    try {
+      const adapter = new HomeDirectoryCacheAdapter(path.join(sandboxRoot, '.extract'));
+      const extractMock = vi.fn(async (_filePath: string, profile: 'standard' | 'dense-columns' | 'loose-alignment') => ({
+        tables: [],
+        diagnostics: {
+          totalPages: 1,
+          repeatedHeadersRemoved: 0,
+          discardedTextBlocks: 0,
+          heuristicProfile: profile,
+        },
+        mergeCandidates: [],
+      }));
+      const reprocessUc = new ReprocessCachedPdfUseCase(adapter, { executeFromPath: extractMock });
+
+      const saved = await adapter.saveExtractionFromPdfPath(sourceXlsx, {
+        tables: [],
+        diagnostics: {
+          totalPages: 1,
+          repeatedHeadersRemoved: 0,
+          discardedTextBlocks: 0,
+          heuristicProfile: 'standard',
+        },
+        mergeCandidates: [],
+      });
+
+      // Deve resolver para original.xlsx em vez de original.pdf
+      const cachedOriginalPath = adapter.getCachedPdfPath(saved.summary.id);
+      expect(cachedOriginalPath).toBe(path.join(saved.summary.cacheDirectoryPath, 'original.xlsx'));
+      await expect(access(cachedOriginalPath)).resolves.toBeUndefined();
+
+      // Reprocessamento deve passar o caminho original.xlsx e manter o mesmo ID sem duplicar
+      const reprocessed = await reprocessUc.execute(saved.summary.id, 'loose-alignment');
+      expect(reprocessed.summary.id).toBe(saved.summary.id);
+      expect(reprocessed.summary.fileName).toBe('frequencias_2026-11.xlsx');
+      expect(reprocessed.diagnostics.heuristicProfile).toBe('loose-alignment');
+      expect(extractMock).toHaveBeenCalledWith(cachedOriginalPath, 'loose-alignment');
     } finally {
       await rm(sandboxRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
