@@ -38,12 +38,7 @@ export interface IExtractBridge {
   pickPdfFile(): Promise<string | null>;
   pickFiles(): Promise<string[]>;
   syncWindowChrome(theme: ThemeMode, palette: BrandAccentPalette): Promise<void>;
-  listRecentEntries(): Promise<ICacheEntrySummary[]>;
-  loadCachedDocument(entryId: string): Promise<ICachedDocument>;
-  deleteCachedEntry(entryId: string): Promise<void>;
-  openOriginalPdf(entryId: string): Promise<void>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
-  ingestPdfPath(filePath: string): Promise<ICachedDocument>;
   ingestFilesAsProject(filePaths: string[]): Promise<IExtractProject>;
   listProjects(): Promise<IExtractProjectSummary[]>;
   createProject(name: string): Promise<IExtractProject>;

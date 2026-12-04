@@ -28,7 +28,6 @@ import type { IExportOptions } from '../../features/xls-export/domain/export-opt
  * Define a porta de saída consumida pelas stores Pinia do renderer para isolar o Electron IPC.
  */
 export interface IAppGatewayPort {
-  listRecentEntries(): Promise<ICacheEntrySummary[]>;
   listProjects(): Promise<IExtractProjectSummary[]>;
   loadProject(projectId: string): Promise<IExtractProject>;
   renameProject(projectId: string, newName: string): Promise<IExtractProjectSummary>;
@@ -36,11 +35,7 @@ export interface IAppGatewayPort {
   removeProjectFile(projectId: string, fileId: string): Promise<IExtractProject>;
   deleteProject(projectId: string): Promise<void>;
   openProjectFile(projectId: string, fileId: string): Promise<void>;
-  loadCachedDocument(entryId: string): Promise<ICachedDocument>;
-  deleteCachedEntry(entryId: string): Promise<void>;
-  openOriginalPdf(entryId: string): Promise<void>;
   saveWorkingState(document: ICachedDocument): Promise<void>;
-  ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument>;
   ingestFilesAsProject(files: Array<{ fileName: string; sourcePath: string }>): Promise<IExtractProject>;
   addPdfToProject(
     projectId: string,

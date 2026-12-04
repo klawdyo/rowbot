@@ -23,23 +23,8 @@ function exposeExtractBridge(): void {
     syncWindowChrome(theme, palette) {
       return ipcRenderer.invoke('extract:sync-window-chrome', theme, palette);
     },
-    listRecentEntries() {
-      return ipcRenderer.invoke('extract:list-recent');
-    },
-    loadCachedDocument(entryId: string) {
-      return ipcRenderer.invoke('extract:load-cached', entryId);
-    },
-    deleteCachedEntry(entryId: string) {
-      return ipcRenderer.invoke('extract:delete-cached', entryId);
-    },
-    openOriginalPdf(entryId: string) {
-      return ipcRenderer.invoke('extract:open-original-pdf', entryId);
-    },
     saveWorkingState(document) {
       return ipcRenderer.invoke('extract:save-working-state', document);
-    },
-    ingestPdfPath(filePath: string) {
-      return ipcRenderer.invoke('extract:ingest-pdf', filePath);
     },
     ingestFilesAsProject(filePaths: string[]) {
       return ipcRenderer.invoke('extract:ingest-files-as-project', filePaths);

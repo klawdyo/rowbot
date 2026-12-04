@@ -336,16 +336,43 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
    * Inicializa o adaptador de prévia carregando os documentos sintéticos auditados.
    */
   constructor() {
-    // Cria o conjunto inicial de documentos simulando o cache em ~/.extract/
+    // Cria o conjunto inicial de documentos e projetos de demonstração simulando ~/.extract/projects/
     this.documents = createPreviewDocuments();
-  }
-
-  /**
-   * Lista as entradas recentes presentes no cache de demonstração.
-   */
-  public async listRecentEntries(): Promise<ICacheEntrySummary[]> {
-    // Mapeia os metadados resumidos de todos os documentos armazenados
-    return Object.values(this.documents).map((doc) => ({ ...doc.summary }));
+    for (const [docId, doc] of Object.entries(this.documents)) {
+      const fileId = `file-${docId}`;
+      const projectName = doc.summary.fileName.replace(/\.(pdf|xlsx|xls|csv)$/i, '');
+      this.projects[docId] = {
+        summary: {
+          projectId: docId,
+          name: projectName,
+          projectDirectoryPath: `~/.extract/projects/${docId}`,
+          createdAt: doc.summary.analyzedAt,
+          updatedAt: doc.summary.analyzedAt,
+          fileCount: 1,
+          tableCount: doc.summary.tableCount,
+          totalRows: doc.summary.totalRows,
+          totalIssues: doc.summary.totalIssues,
+        },
+        approvedPermissionKeys: [],
+        files: [
+          {
+            summary: {
+              fileId,
+              fileName: doc.summary.fileName,
+              sourcePath: doc.summary.sourcePath,
+              cachedPdfPath: `~/.extract/projects/${docId}/files/${fileId}/original.pdf`,
+              addedAt: doc.summary.analyzedAt,
+              tableCount: doc.summary.tableCount,
+              totalRows: doc.summary.totalRows,
+              totalIssues: doc.summary.totalIssues,
+            },
+            diagnostics: structuredClone(doc.diagnostics),
+            tables: structuredClone(doc.tables),
+            mergeCandidates: structuredClone(doc.mergeCandidates),
+          },
+        ],
+      };
+    }
   }
 
   /**
@@ -432,40 +459,35 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
-   * Carrega uma cópia isolada de um documento pelo seu identificador de cache.
-   */
-  public async loadCachedDocument(entryId: string): Promise<ICachedDocument> {
-    // Localiza o documento no mapa em memória
-    const found = this.documents[entryId];
-    if (!found) {
-      throw new Error(`Documento em cache não encontrado: ${entryId}`);
-    }
-
-    // Retorna clone profundo para evitar mutação acidental do repositório
-    return structuredClone(found);
-  }
-
-  /**
-   * Remove uma entrada do cache em memória no modo de prévia web.
-   */
-  public async deleteCachedEntry(entryId: string): Promise<void> {
-    // Exclui a entrada do mapa em memória
-    delete this.documents[entryId];
-  }
-
-  /**
-   * Simula a abertura do original.pdf no modo de prévia web.
-   */
-  public async openOriginalPdf(_entryId: string): Promise<void> {
-    // No modo web sem Electron, nenhuma ação externa de sistema é disparada
-  }
-
-  /**
-   * Persiste imediatamente no repositório em memória as edições feitas na tabela pelo usuário.
+   * Persiste imediatamente no repositório em memória de projetos as edições feitas na tabela pelo usuário.
    */
   public async saveWorkingState(document: ICachedDocument): Promise<void> {
-    // Salva clone profundo do estado editado para sobreviver à troca e reabertura de projetos
     this.documents[document.summary.id] = structuredClone(document);
+
+    const projectId = document.projectId ?? document.summary.id;
+    const project = this.projects[projectId];
+    if (!project) {
+      return;
+    }
+
+    // Atualiza as tabelas de cada arquivo pertencente ao projeto em memória
+    for (const attached of document.attachedFiles ?? []) {
+      const targetFile = project.files.find((f) => f.summary.fileId === attached.summary.fileId);
+      if (!targetFile) {
+        continue;
+      }
+      targetFile.tables = structuredClone(
+        document.tables.filter((tbl) => attached.tableIds.includes(tbl.id)),
+      );
+      targetFile.summary.tableCount = targetFile.tables.length;
+      targetFile.summary.totalRows = targetFile.tables.reduce((acc, tbl) => acc + tbl.rows.length, 0);
+      targetFile.summary.totalIssues = targetFile.tables.reduce((acc, tbl) => acc + tbl.issues.length, 0);
+    }
+
+    project.summary.tableCount = project.files.reduce((acc, f) => acc + f.summary.tableCount, 0);
+    project.summary.totalRows = project.files.reduce((acc, f) => acc + f.summary.totalRows, 0);
+    project.summary.totalIssues = project.files.reduce((acc, f) => acc + f.summary.totalIssues, 0);
+    project.summary.updatedAt = new Date().toISOString();
   }
 
   /**
@@ -521,34 +543,6 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
 
     this.projects[projectId] = project;
     return structuredClone(project);
-  }
-
-  /**
-   * Simula a ingestão de um novo PDF arrastado para a janela, copiando para ~/.extract e extraindo tabelas.
-   */
-  public async ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument> {
-    // Gera um identificador estável para a nova entrada em cache
-    const cleanSlug = fileName
-      .toLowerCase()
-      .replace(/\.pdf$/i, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .slice(0, 28);
-    const entryId = `cache-${cleanSlug || 'documento'}-${Date.now().toString().slice(-4)}`;
-
-    // Clona a estrutura rica multi-página para o usuário inspecionar imediatamente após arrastar um PDF
-    const baseDoc = structuredClone(this.documents['cache-servidores-2026']);
-    baseDoc.summary = {
-      ...baseDoc.summary,
-      id: entryId,
-      fileName,
-      sourcePath: sourcePath || fileName,
-      cacheDirectoryPath: `~/.extract/cache/${entryId}`,
-      analyzedAt: 'Agora mesmo',
-    };
-
-    // Salva a nova entrada no repositório em memória e devolve clone para o workspace
-    this.documents[entryId] = baseDoc;
-    return structuredClone(baseDoc);
   }
 
   /**
@@ -625,8 +619,11 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
     entryId: string,
     profile: 'standard' | 'dense-columns' | 'loose-alignment',
   ): Promise<ICachedDocument> {
-    // Recupera o documento atual do cache
-    const existing = await this.loadCachedDocument(entryId);
+    const found = this.documents[entryId];
+    if (!found) {
+      throw new Error(`Documento não encontrado para reprocessamento: ${entryId}`);
+    }
+    const existing = structuredClone(found);
     // Atualiza o perfil heurístico registrado nos diagnósticos
     existing.diagnostics.heuristicProfile = profile;
     existing.summary.analyzedAt = 'Reprocessado agora';

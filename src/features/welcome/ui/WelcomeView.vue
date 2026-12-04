@@ -3,7 +3,6 @@ import { computed, nextTick, ref } from 'vue';
 import {
   AlertCircle,
   CheckCircle2,
-  ExternalLink,
   FileUp,
   FolderOpen,
   Palette,
@@ -23,11 +22,10 @@ const renamingProjectId = ref<string | null>(null);
 const renamingProjectDraft = ref<string>('');
 
 /**
- * Unifica projetos e entradas legadas de cache em uma lista única de Recentes.
+ * Mapeia os projetos salvos em ~/.extract/projects/ para exibição na lista de Recentes.
  */
-const unifiedRecentItems = computed(() => {
-  const projectItems = workspaceStore.recentProjects.map((proj) => ({
-    kind: 'project' as const,
+const recentItems = computed(() =>
+  workspaceStore.recentProjects.map((proj) => ({
     id: proj.projectId,
     name: proj.name,
     path: proj.projectDirectoryPath,
@@ -35,21 +33,8 @@ const unifiedRecentItems = computed(() => {
     tableCount: proj.tableCount,
     totalRows: proj.totalRows,
     totalIssues: proj.totalIssues,
-  }));
-
-  const legacyItems = workspaceStore.recentEntries.map((entry) => ({
-    kind: 'legacy' as const,
-    id: entry.id,
-    name: entry.fileName,
-    path: entry.cacheDirectoryPath,
-    fileCount: 1,
-    tableCount: entry.tableCount,
-    totalRows: entry.totalRows,
-    totalIssues: entry.totalIssues,
-  }));
-
-  return [...projectItems, ...legacyItems];
-});
+  })),
+);
 
 /**
  * Aciona o diálogo nativo do Electron (ou seletor HTML em modo navegador) para abrir um ou vários arquivos.
@@ -154,18 +139,20 @@ function handleDrop(): void {
 }
 
 /**
- * Abre um PDF de demonstração multi-página para revisão imediata das telas de tabela e validação.
+ * Abre um projeto de demonstração multi-página para revisão imediata das telas de tabela e validação.
  */
 async function handleOpenDemoDocument(): Promise<void> {
-  // Abre o primeiro documento recente já presente no cache de demonstração
-  const firstEntry = workspaceStore.recentEntries[0];
-  if (firstEntry) {
-    await workspaceStore.openCachedDocument(firstEntry.id);
+  // Abre o primeiro projeto recente já presente no histórico
+  const firstProject = workspaceStore.recentProjects[0];
+  if (firstProject) {
+    await workspaceStore.openProject(firstProject.projectId);
     return;
   }
 
-  // Caso a lista ainda esteja vazia, executa ingestão de um arquivo sintético de demonstração
-  await workspaceStore.ingestPdfFile('relatorio-servidores-2026.pdf');
+  // Caso a lista ainda esteja vazia, cria um projeto sintético de demonstração
+  await workspaceStore.ingestFiles([
+    { fileName: 'relatorio-servidores-2026.pdf', sourcePath: 'relatorio-servidores-2026.pdf' },
+  ]);
 }
 
 /**
@@ -234,10 +221,10 @@ function handleOpenLogoGallery(): void {
 
           <section class="welcome-section" aria-labelledby="recent-heading">
             <h2 id="recent-heading" class="section-heading">Recentes</h2>
-            <ul v-if="unifiedRecentItems.length > 0" class="recent-list">
+            <ul v-if="recentItems.length > 0" class="recent-list">
               <li
-                v-for="item in unifiedRecentItems"
-                :key="`${item.kind}-${item.id}`"
+                v-for="item in recentItems"
+                :key="item.id"
                 class="recent-row-wrap"
               >
                 <div
@@ -258,18 +245,12 @@ function handleOpenLogoGallery(): void {
                   v-else
                   type="button"
                   class="recent-item"
-                  @click="
-                    item.kind === 'project'
-                      ? workspaceStore.openProject(item.id)
-                      : workspaceStore.openCachedDocument(item.id)
-                  "
-                  @contextmenu.prevent="
-                    item.kind === 'project' ? startRecentRename(item.id, item.name) : undefined
-                  "
+                  @click="workspaceStore.openProject(item.id)"
+                  @contextmenu.prevent="startRecentRename(item.id, item.name)"
                 >
                   <div class="recent-primary">
-                    <span class="recent-name">{{ item.name }}</span>
-                    <span class="recent-path mono-data">{{ item.path }}</span>
+                    <span class="recent-name" :title="item.name">{{ item.name }}</span>
+                    <span class="recent-path mono-data" :title="item.path">{{ item.path }}</span>
                   </div>
                   <div class="recent-meta tabular-nums">
                     <span>
@@ -291,7 +272,6 @@ function handleOpenLogoGallery(): void {
                 </button>
                 <div class="recent-row-actions">
                   <button
-                    v-if="item.kind === 'project'"
                     type="button"
                     class="recent-action-btn"
                     title="Renomear projeto"
@@ -301,25 +281,11 @@ function handleOpenLogoGallery(): void {
                     <Pencil :size="13" :stroke-width="1.75" />
                   </button>
                   <button
-                    v-if="item.kind === 'legacy'"
-                    type="button"
-                    class="recent-action-btn"
-                    title="Abrir original.pdf"
-                    aria-label="Abrir PDF original"
-                    @click="workspaceStore.openOriginalPdf(item.id)"
-                  >
-                    <ExternalLink :size="13" :stroke-width="1.75" />
-                  </button>
-                  <button
                     type="button"
                     class="recent-action-btn recent-action-danger"
                     title="Excluir projeto"
                     aria-label="Excluir projeto"
-                    @click="
-                      item.kind === 'project'
-                        ? workspaceStore.deleteProject(item.id)
-                        : workspaceStore.deleteCachedEntry(item.id)
-                    "
+                    @click="workspaceStore.deleteProject(item.id)"
                   >
                     <Trash2 :size="13" :stroke-width="1.75" />
                   </button>
@@ -479,6 +445,7 @@ function handleOpenLogoGallery(): void {
   display: flex;
   align-items: stretch;
   gap: 6px;
+  min-width: 0;
 }
 
 .recent-row-wrap .recent-item {
@@ -491,6 +458,7 @@ function handleOpenLogoGallery(): void {
   flex-direction: column;
   justify-content: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .recent-action-btn {
@@ -517,7 +485,6 @@ function handleOpenLogoGallery(): void {
 }
 
 .recent-item {
-  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -527,6 +494,8 @@ function handleOpenLogoGallery(): void {
   border: 1px solid transparent;
   background: transparent;
   text-align: left;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .recent-item:hover {
@@ -539,23 +508,38 @@ function handleOpenLogoGallery(): void {
   align-items: baseline;
   gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .recent-name {
   font-size: 13px;
   font-weight: 500;
   color: var(--accent-text);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .recent-path {
   font-size: 11.5px;
   color: var(--text-muted);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .recent-meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 12px;
   color: var(--text-secondary);
 }

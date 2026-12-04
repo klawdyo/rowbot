@@ -18,15 +18,15 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     await workspaceStore.loadRecentEntries();
 
     // Abre 2 projetos simultaneamente na Title Bar
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
-    await workspaceStore.openCachedDocument('cache-fornecedores-q4');
+    await workspaceStore.openProject('cache-servidores-2026');
+    await workspaceStore.openProject('cache-fornecedores-q4');
     expect(workspaceStore.openDocuments).toHaveLength(2);
     expect(workspaceStore.activeDocumentId).toBe('cache-fornecedores-q4');
 
     // Volta para o primeiro projeto e fecha uma aba individual de tabela
     workspaceStore.activateProjectTab('cache-servidores-2026');
     expect(workspaceStore.openTablesForActiveDoc).toHaveLength(3);
-    workspaceStore.closeTableTab('tbl-central');
+    workspaceStore.closeTableTab(workspaceStore.openTablesForActiveDoc[0].id);
     expect(workspaceStore.openTablesForActiveDoc).toHaveLength(2);
 
     // Fecha os 2 projetos e confirma retorno automático à tela inicial (Welcome)
@@ -37,9 +37,9 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     expect(workspaceStore.activeView).toBe('welcome');
   });
 
-  it('persists inline cell edits across closing and reopening the same cached project', async () => {
+  it('persists inline cell edits across closing and reopening the same project', async () => {
     const workspaceStore = useWorkspaceStore();
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
 
     // Corrige um e-mail inválido inline e valida persistência ao fechar e reabrir o projeto
     const issuesBefore = workspaceStore.activeTable?.issues.length ?? 0;
@@ -47,14 +47,14 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     expect(workspaceStore.activeTable?.issues.length).toBe(issuesBefore - 1);
 
     workspaceStore.closeProjectTab('cache-servidores-2026');
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
     const reopenedRow = workspaceStore.activeTable?.rows.find((r) => r.id === 'row-4');
     expect(reopenedRow?.cells['col-email']).toBe('diego.ferreira@ifrn.edu.br');
   });
 
   it('reorders and toggles columns in export store with optional header', async () => {
     const workspaceStore = useWorkspaceStore();
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
     const exportStore = useExportStore();
     exportStore.openDrawerForTable(workspaceStore.activeTable!);
 
@@ -73,7 +73,7 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
 
   it('runs deterministic CPF formatting locally without cloud and requires explicit consent for corrupted-value fixes', async () => {
     const workspaceStore = useWorkspaceStore();
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
     const chatStore = useAgentChatStore();
 
     // Nenhum agente selecionado inicialmente; ainda assim ferramenta determinística local executa sem nuvem e sem mutar valor interno
@@ -109,7 +109,7 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
 
   it('attaches multiple PDF files to the active project preserving previous tables', async () => {
     const workspaceStore = useWorkspaceStore();
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
     expect(workspaceStore.activeProjectFiles).toHaveLength(1);
     const initialTablesCount = workspaceStore.activeDocument?.tables.length ?? 0;
 
@@ -122,7 +122,7 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
 
   it('lists multi-PDF projects and opens them in Title Bar with all files and tables', async () => {
     const workspaceStore = useWorkspaceStore();
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
     await workspaceStore.addPdfToActiveProject('anexo-folha-2026.pdf', 'C:\\temp\\anexo-folha-2026.pdf');
     const createdProjectId = workspaceStore.activeDocument?.projectId;
     expect(createdProjectId).toBeTruthy();
@@ -141,7 +141,7 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
 
   it('persists export preferences (columns, order, header, rowScope) per table across reopen (T21)', async () => {
     const workspaceStore = useWorkspaceStore();
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
     const exportStore = useExportStore();
 
     // Configura preferências personalizadas para a tabela ativa
@@ -153,9 +153,9 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     exportStore.rowScope = 'valid-only';
     exportStore.closeDrawer();
 
-    // Fecha o projeto e reabre do cache para confirmar persistência em working-state.json
+    // Fecha o projeto e reabre para confirmar persistência em working-state.json
     workspaceStore.closeProjectTab('cache-servidores-2026');
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
 
     exportStore.openDrawerForTable(workspaceStore.activeTable!);
     expect(exportStore.includeHeader).toBe(false);
@@ -226,10 +226,36 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     expect(workspaceStore.statusBanner).toMatch(/Não foi possível renomear o projeto/i);
   });
 
+  it('loads recent projects exclusively from listProjects without legacy entries', async () => {
+    const gateway = new PreviewAppGatewayAdapter();
+    const projectDir = 'C:\\Users\\demo\\AppData\\Roaming\\Rowbot\\projects\\estagiarios-122026-99f7feb0';
+
+    vi.spyOn(gateway, 'listProjects').mockResolvedValue([
+      {
+        projectId: 'estagiarios-122026-99f7feb0',
+        name: 'Estagiarios 12/2026',
+        projectDirectoryPath: projectDir,
+        createdAt: '2026-12-01T10:00:00.000Z',
+        updatedAt: '2026-12-04T14:00:00.000Z',
+        fileCount: 1,
+        tableCount: 1,
+        totalRows: 3,
+        totalIssues: 0,
+      },
+    ]);
+    setAppGateway(gateway);
+
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.loadRecentEntries();
+
+    expect(workspaceStore.recentProjects).toHaveLength(1);
+    expect(workspaceStore.recentProjects[0].name).toBe('Estagiarios 12/2026');
+  });
+
   it('updates activeTable in workspaceStore when agent tool loop returns updatedTable and unwraps raw final JSON reply', async () => {
     const workspaceStore = useWorkspaceStore();
     await workspaceStore.loadRecentEntries();
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
 
     const activeTable = workspaceStore.activeTable!;
     const firstRow = activeTable.rows[0];
@@ -327,7 +353,7 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
   it('supports once, chat and project scopes for cloud data consent without re-prompting when already allowed', async () => {
     const workspaceStore = useWorkspaceStore();
     await workspaceStore.loadRecentEntries();
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
     const activeTable = workspaceStore.activeTable!;
 
     const gateway = new PreviewAppGatewayAdapter();
@@ -374,7 +400,7 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
 
   it('logs local shortcuts and user correction/rejection feedback into decision logs for ML', async () => {
     const workspaceStore = useWorkspaceStore();
-    await workspaceStore.openCachedDocument('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
     const activeTable = workspaceStore.activeTable!;
 
     const gateway = new PreviewAppGatewayAdapter();

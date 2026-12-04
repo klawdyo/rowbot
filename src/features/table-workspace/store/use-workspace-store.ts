@@ -42,7 +42,6 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   const activeDocumentId = ref<string | null>(null);
   const activeView = ref<ActiveEditorView>('welcome');
   const sidebarVisible = ref<boolean>(true);
-  const recentEntries = ref<ICacheEntrySummary[]>([]);
   const recentProjects = ref<IExtractProjectSummary[]>([]);
 
   // Nível 2: Controle individual de quais abas de tabela estão abertas em cada projeto
@@ -216,16 +215,11 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
-   * Carrega a lista de documentos recentes (~/.extract/index.json) e projetos multi-PDF (~/.extract/projects-index.json).
+   * Carrega a lista de projetos salvos em ~/.extract/projects-index.json.
    */
   async function loadRecentEntries(): Promise<void> {
     const gateway = getAppGateway();
-    const [entries, projects] = await Promise.all([
-      gateway.listRecentEntries(),
-      gateway.listProjects(),
-    ]);
-    recentEntries.value = entries;
-    recentProjects.value = projects;
+    recentProjects.value = await gateway.listProjects();
   }
 
   /**
@@ -307,48 +301,6 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
-   * Abre um projeto salvo no cache local (ou foca sua aba se já estiver aberto na Title Bar).
-   */
-  async function openCachedDocument(entryId: string): Promise<void> {
-    // Se o projeto já está aberto na Title Bar, apenas alterna o foco para ele preservando edições em curso
-    const alreadyOpen = openDocuments.value.find((doc) => doc.summary.id === entryId);
-    if (alreadyOpen) {
-      activeDocumentId.value = entryId;
-      activeView.value = 'table';
-      return;
-    }
-
-    isBusy.value = true;
-    try {
-      const document = await getAppGateway().loadCachedDocument(entryId);
-      attachOpenedDocument(document);
-      statusBanner.value = `Projeto "${document.summary.fileName}" aberto do cache local (${document.summary.cacheDirectoryPath}).`;
-    } finally {
-      isBusy.value = false;
-    }
-  }
-
-  /**
-   * Exclui uma entrada do cache local, fecha sua aba se estiver aberta e atualiza a lista de recentes.
-   */
-  async function deleteCachedEntry(entryId: string): Promise<void> {
-    await getAppGateway().deleteCachedEntry(entryId);
-    const isOpen = openDocuments.value.some((doc) => doc.summary.id === entryId);
-    if (isOpen) {
-      closeProjectTab(entryId);
-    }
-    await loadRecentEntries();
-    statusBanner.value = 'Entrada removida do cache local.';
-  }
-
-  /**
-   * Abre o original.pdf guardado no cache no leitor padrão do sistema para conferência.
-   */
-  async function openOriginalPdf(entryId: string): Promise<void> {
-    await getAppGateway().openOriginalPdf(entryId);
-  }
-
-  /**
    * Processa um ou vários arquivos (PDF, Excel ou CSV) e cria um único projeto unificado na Title Bar.
    */
   async function ingestFiles(
@@ -367,13 +319,6 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     } finally {
       isBusy.value = false;
     }
-  }
-
-  /**
-   * Processa um arquivo arrastado ou escolhido, armazena em ~/.extract e abre como projeto na Title Bar.
-   */
-  async function ingestPdfFile(fileName: string, sourcePath = ''): Promise<void> {
-    await ingestFiles([{ fileName, sourcePath: sourcePath || fileName }]);
   }
 
   /**
@@ -551,7 +496,7 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   async function addPdfToActiveProject(fileName: string, sourcePath = ''): Promise<void> {
     const doc = activeDocument.value;
     if (!doc) {
-      await ingestPdfFile(fileName, sourcePath);
+      await ingestFiles([{ fileName, sourcePath: sourcePath || fileName }]);
       return;
     }
 
@@ -971,9 +916,15 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     doc.summary.totalRows = doc.tables.reduce((acc, tbl) => acc + tbl.rows.length, 0);
     doc.summary.totalIssues = doc.tables.reduce((acc, tbl) => acc + tbl.issues.length, 0);
 
-    const idx = recentEntries.value.findIndex((item) => item.id === doc.summary.id);
+    const projectId = doc.projectId ?? doc.summary.id;
+    const idx = recentProjects.value.findIndex((item) => item.projectId === projectId);
     if (idx !== -1) {
-      recentEntries.value[idx] = { ...doc.summary };
+      recentProjects.value[idx] = {
+        ...recentProjects.value[idx],
+        tableCount: doc.summary.tableCount,
+        totalRows: doc.summary.totalRows,
+        totalIssues: doc.summary.totalIssues,
+      };
     }
   }
 
@@ -1015,7 +966,6 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     activeDocumentId,
     activeView,
     sidebarVisible,
-    recentEntries,
     recentProjects,
     activeDocument,
     activeProjectFiles,
@@ -1032,11 +982,7 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     statusBanner,
     loadRecentEntries,
     openProject,
-    openCachedDocument,
-    deleteCachedEntry,
-    openOriginalPdf,
     ingestFiles,
-    ingestPdfFile,
     addFilesToActiveProject,
     addPdfToActiveProject,
     renameProject,

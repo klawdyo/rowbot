@@ -42,12 +42,7 @@ describe('ElectronIpcGatewayAdapter', () => {
       pickPdfFile: vi.fn(async () => 'C:\\temp\\dados.pdf'),
       pickFiles: vi.fn(async () => ['C:\\temp\\dados.pdf']),
       syncWindowChrome: vi.fn(async () => undefined),
-      listRecentEntries: vi.fn(async () => [mockDocument.summary]),
-      loadCachedDocument: vi.fn(async () => mockDocument),
-      deleteCachedEntry: vi.fn(async () => undefined),
-      openOriginalPdf: vi.fn(async () => undefined),
       saveWorkingState: vi.fn(async () => undefined),
-      ingestPdfPath: vi.fn(async () => mockDocument),
       ingestFilesAsProject: vi.fn(async () => ({
         summary: {
           projectId: 'proj-1',
@@ -193,10 +188,12 @@ describe('ElectronIpcGatewayAdapter', () => {
 
     const adapter = new ElectronIpcGatewayAdapter(bridge);
 
-    // Valida delegação da ingestão real de PDF e da exportação .xlsx
-    const loaded = await adapter.ingestPdfFile('dados.pdf', 'C:\\temp\\dados.pdf');
-    expect(loaded.summary.id).toBe('cache-1');
-    expect(bridge.ingestPdfPath).toHaveBeenCalledWith('C:\\temp\\dados.pdf');
+    // Valida delegação da ingestão real como projeto e da exportação .xlsx
+    const loadedProject = await adapter.ingestFilesAsProject([
+      { fileName: 'dados.pdf', sourcePath: 'C:\\temp\\dados.pdf' },
+    ]);
+    expect(loadedProject.summary.projectId).toBe('proj-1');
+    expect(bridge.ingestFilesAsProject).toHaveBeenCalledWith(['C:\\temp\\dados.pdf']);
 
     const reactiveTable = reactive(mockDocument.tables[0]);
     const reactiveOptions = reactive({

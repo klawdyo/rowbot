@@ -215,76 +215,38 @@ function registerExtractIpcHandlers(): void {
     return selection.filePaths;
   });
 
-  // Lista histórico de documentos salvos em ~/.extract/index.json
-  ipcMain.handle('extract:list-recent', async () => {
-    return cacheRepository.listRecentEntries();
-  });
-
-  // Carrega um documento completo salvo anteriormente em ~/.extract/cache/<entryId>
-  ipcMain.handle('extract:load-cached', async (_event, entryId: string) => {
-    const loaded = await cacheRepository.loadDocument(entryId);
-    activeWorkspaceState.setActiveDocument(loaded);
-    return loaded;
-  });
-
-  // Exclui uma entrada do cache local (~/.extract/cache/<entryId>) e atualiza index.json
-  ipcMain.handle('extract:delete-cached', async (_event, entryId: string) => {
-    await cacheRepository.deleteEntry(entryId);
-    if (activeWorkspaceState.getActiveDocument()?.summary.id === entryId) {
-      activeWorkspaceState.setActiveDocument(null);
-    }
-  });
-
-  // Abre o original.pdf guardado no cache no leitor padrão do sistema para conferência
-  ipcMain.handle('extract:open-original-pdf', async (_event, entryId: string) => {
-    const cachedPdfPath = cacheRepository.getCachedPdfPath(entryId);
-    const openError = await shell.openPath(cachedPdfPath);
-    if (openError) {
-      throw new Error(openError);
-    }
-  });
-
-  // Persiste alterações diretas na tabela em ~/.extract/projects/ ou ~/.extract/cache/
+  // Persiste alterações diretas na tabela exclusivamente em ~/.extract/projects/
   ipcMain.handle('extract:save-working-state', async (_event, document) => {
     activeWorkspaceState.setActiveDocument(document, activeWorkspaceState.getActiveTable()?.id ?? null);
-    if (document?.projectId && Array.isArray(document.attachedFiles) && document.attachedFiles.length > 0) {
-      try {
-        const existingProject = await projectRepository.loadProject(document.projectId);
-        for (const attached of document.attachedFiles) {
-          const existingFile = existingProject.files.find(
-            (f) => f.summary.fileId === attached.summary.fileId,
-          );
-          if (!existingFile) {
-            continue;
-          }
-          const updatedTables = (document.tables ?? []).filter((tbl: { id: string }) =>
-            attached.tableIds.includes(tbl.id),
-          );
-          await projectRepository.saveFileWorkingState(document.projectId, {
-            ...existingFile,
-            diagnostics: attached.diagnostics ?? existingFile.diagnostics,
-            tables: updatedTables,
-          });
-        }
-        return;
-      } catch {
-        // Fallback para cache legado caso o projeto ainda não exista no índice
-      }
+    if (!document?.projectId || !Array.isArray(document.attachedFiles) || document.attachedFiles.length === 0) {
+      return;
     }
-    await cacheRepository.saveWorkingState(document);
+    try {
+      const existingProject = await projectRepository.loadProject(document.projectId);
+      for (const attached of document.attachedFiles) {
+        const existingFile = existingProject.files.find(
+          (f) => f.summary.fileId === attached.summary.fileId,
+        );
+        if (!existingFile) {
+          continue;
+        }
+        const updatedTables = (document.tables ?? []).filter((tbl: { id: string }) =>
+          attached.tableIds.includes(tbl.id),
+        );
+        await projectRepository.saveFileWorkingState(document.projectId, {
+          ...existingFile,
+          diagnostics: attached.diagnostics ?? existingFile.diagnostics,
+          tables: updatedTables,
+        });
+      }
+    } catch {
+      // Ignora erro caso o projeto já tenha sido excluído
+    }
   });
 
   // Atualiza qual aba de tabela está em foco no renderer para as ferramentas locais
   ipcMain.handle('extract:set-active-table', async (_event, tableId: string | null) => {
     activeWorkspaceState.setActiveTableId(tableId);
-  });
-
-  // Extrai tabelas de PDF, Excel ou CSV, audita com validation-br e copia o original para ~/.extract/
-  ipcMain.handle('extract:ingest-pdf', async (_event, filePath: string) => {
-    const extraction = await tabularIngestUseCase.executeFromPath(filePath, 'standard');
-    const saved = await cacheRepository.saveExtractionFromPdfPath(filePath, extraction);
-    activeWorkspaceState.setActiveDocument(saved);
-    return saved;
   });
 
   // Extrai um ou múltiplos arquivos (PDF, Excel ou CSV) e cria um único projeto unificado

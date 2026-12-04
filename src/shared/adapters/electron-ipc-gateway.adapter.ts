@@ -41,14 +41,6 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
-   * Lista as extrações recentes salvas em ~/.extract/index.json.
-   */
-  public async listRecentEntries(): Promise<ICacheEntrySummary[]> {
-    // Solicita listagem real ao Main Process via IPC
-    return this.bridge.listRecentEntries();
-  }
-
-  /**
    * Lista os projetos multi-PDF persistidos em ~/.extract/projects-index.json.
    */
   public async listProjects(): Promise<IExtractProjectSummary[]> {
@@ -104,31 +96,7 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
-   * Carrega do cache local (~/.extract/) uma extração salva anteriormente.
-   */
-  public async loadCachedDocument(entryId: string): Promise<ICachedDocument> {
-    // Recupera o documento persistido no disco pelo ID da entrada
-    return this.bridge.loadCachedDocument(entryId);
-  }
-
-  /**
-   * Exclui com segurança uma entrada do cache local (~/.extract/cache/<id>).
-   */
-  public async deleteCachedEntry(entryId: string): Promise<void> {
-    // Delega remoção ao Main Process via IPC
-    await this.bridge.deleteCachedEntry(entryId);
-  }
-
-  /**
-   * Abre o original.pdf guardado no cache no visualizador padrão do sistema.
-   */
-  public async openOriginalPdf(entryId: string): Promise<void> {
-    // Delega abertura do arquivo original ao Main Process via IPC
-    await this.bridge.openOriginalPdf(entryId);
-  }
-
-  /**
-   * Persiste imediatamente em ~/.extract/cache/<id>/working-state.json as alterações feitas na tabela.
+   * Persiste imediatamente em ~/.extract/projects/<id>/working-state.json as alterações feitas na tabela.
    */
   public async saveWorkingState(document: ICachedDocument): Promise<void> {
     // Envia o estado atualizado ao Main Process para gravação atômica em disco sem proxies reativos
@@ -147,18 +115,6 @@ export class ElectronIpcGatewayAdapter implements IAppGatewayPort {
       throw new Error('Caminho nativo do arquivo não disponível para leitura.');
     }
     return this.bridge.ingestFilesAsProject(validPaths);
-  }
-
-  /**
-   * Extrai tabelas reais de um PDF a partir do caminho nativo no disco e grava cópia em ~/.extract/.
-   */
-  public async ingestPdfFile(fileName: string, sourcePath: string): Promise<ICachedDocument> {
-    // Exige caminho nativo válido resolvido via drag-and-drop ou diálogo nativo
-    const targetPath = sourcePath || fileName;
-    if (!targetPath) {
-      throw new Error('Caminho do arquivo PDF não informado.');
-    }
-    return this.bridge.ingestPdfPath(targetPath);
   }
 
   /**
