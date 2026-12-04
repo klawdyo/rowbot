@@ -96,3 +96,7 @@ src/
     web-tools/                   # web.search e web.fetch
     permissions/                 # chaves cruas e escopos
 ```
+
+## Ideias registradas
+
+- 2026-12-04: OCR de tabelas em prints de tela, ver [`T22`](../.tasks/22-image-ocr-tabular-import.md) (pendente, fora do caminho atual).
