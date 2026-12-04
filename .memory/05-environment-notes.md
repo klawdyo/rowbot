@@ -28,3 +28,14 @@
 - Skills de design: `/impeccable` (`impeccable.cmd detect --json`, `craft-floor.md` em `…/skills/impeccable/reference/`). Revisão independente deve ser feita por subagente com as capturas de tela.
 - Verificação visual: `npm.cmd run dev` (Vite em `http://127.0.0.1:5173`, gateway em memória) e subagente de navegador em 1440×900, escuro e claro.
 - `.gitignore` já exclui `node_modules/`, `dist/`, `dist-electron/`, `out/`, `release/` e artefatos de runtime do `.impeccable/`.
+
+## Padrão de imagens da Microsoft Store (Rowbot)
+
+- Gerador oficial: `scripts/generate-store-assets.mjs` (comando `npm.cmd run generate:store-assets`), saída em `assets/store/`.
+- Paleta padrão da loja: fundo `#0B221B` e gradiente contínuo `#9DF26B` → `#1CD4C4` (`gradientUnits="userSpaceOnUse"`).
+- Tamanhos, nomes e proporções padrão:
+  - `assets/store/store-poster-1440x2160.png` (`1440×2160`): bastante respiro lateral, logo centralizada com o nome `Rowbot` em branco (`#FFFFFF`) logo abaixo.
+  - `assets/store/store-box-2160x2160.png` (`2160×2160`): caixa quadrada com bastante respiro lateral (sem texto).
+  - `assets/store/store-icon-300x300.png` (`300×300`): ícone quadrado médio (`iconSizeRatio: 0.72`).
+  - `assets/store/store-icon-150x150.png` (`150×150`): ícone quadrado pequeno com menos espaço lateral (`iconSizeRatio: 0.80`).
+  - `assets/store/store-icon-71x71.png` (`71×71`): ícone quadrado compacto com mínimo espaço lateral (`iconSizeRatio: 0.86`).
