@@ -36,12 +36,15 @@ function start(validator) {
                     note.textContent = valid ? '' : messages[kind];
                 bad ||= !valid;
             }
+            // Marca o estado visual da linha para diferenciar linhas aprovadas e com problema
+            row.dataset.rowState = bad ? 'bad' : 'good';
             // Só esconde ou mostra linhas fora da digitação, para o campo não sumir
             if (refilter)
                 row.hidden = (filter === 'bad' && !bad) || (filter === 'good' && bad);
         }
         // Resume o resultado da conferência
         const total = countBad(rows.map(read), validator);
+        status.dataset.state = total === 0 ? 'ok' : 'warn';
         status.textContent =
             total === 0
                 ? 'Todas as linhas passaram.'
@@ -65,5 +68,26 @@ function start(validator) {
         button.disabled = false;
     render(true);
 }
-// Inicia a demonstração com o validador real
+// Habilita o botão de copiar comando de instalação do Antigravity CLI
+function setupInstallCopy() {
+    const copyBtn = document.querySelector('#copy-agy-btn');
+    const cmdEl = document.querySelector('#agy-install-cmd');
+    if (!copyBtn || !cmdEl)
+        return;
+    copyBtn.addEventListener('click', async () => {
+        const command = cmdEl.textContent?.trim() ?? '';
+        if (!command || !navigator.clipboard)
+            return;
+        await navigator.clipboard.writeText(command);
+        const label = copyBtn.querySelector('span');
+        if (label) {
+            label.textContent = 'Copiado!';
+            setTimeout(() => {
+                label.textContent = 'Copiar';
+            }, 1800);
+        }
+    });
+}
+// Inicia a demonstração com o validador real e o botão de cópia da CLI
 start(new Validator());
+setupInstallCopy();
