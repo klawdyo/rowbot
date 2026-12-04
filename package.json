@@ -1,6 +1,6 @@
 {
   "name": "rowbot",
-  "version": "0.36.2",
+  "version": "0.36.3",
   "description": "Aplicativo desktop Electron + Vue (Rowbot) para extracao e auditoria de tabelas em PDF",
   "main": "dist-electron/main.mjs",
   "scripts": {

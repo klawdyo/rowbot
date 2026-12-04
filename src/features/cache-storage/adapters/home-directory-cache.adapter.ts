@@ -167,6 +167,11 @@ export class HomeDirectoryCacheAdapter implements ICacheRepositoryPort {
    * Atualiza o working-state.json e o índice de recentes após edições ou unificações feitas pelo usuário.
    */
   public async saveWorkingState(document: ICachedDocument): Promise<void> {
+    // Impede que documentos pertencentes a projetos multi-PDF vazem para o cache legado (index.json)
+    if (document.projectId) {
+      return;
+    }
+
     // Persiste o estado de trabalho atualizado e sincroniza os contadores do índice
     const entryDir = path.join(this.rootDir, 'cache', document.summary.id);
     await writeJsonAtomically(path.join(entryDir, 'working-state.json'), document);

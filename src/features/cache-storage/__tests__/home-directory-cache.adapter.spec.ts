@@ -177,4 +177,36 @@ describe('HomeDirectoryCacheAdapter (~/.extract/)', () => {
       await rm(sandboxRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
+
+  it('ignores documents with projectId on saveWorkingState so projects never leak into legacy index.json', async () => {
+    const sandboxRoot = await mkdtemp(path.join(os.tmpdir(), 'extract-cache-proj-guard-'));
+    try {
+      const adapter = new HomeDirectoryCacheAdapter(path.join(sandboxRoot, '.extract'));
+      await adapter.saveWorkingState({
+        projectId: 'estagiarios-122026-99f7feb0',
+        summary: {
+          id: 'estagiarios-122026-99f7feb0',
+          fileName: 'Estagiarios 122026',
+          sourcePath: path.join(sandboxRoot, 'projects', 'estagiarios-122026-99f7feb0'),
+          cacheDirectoryPath: path.join(sandboxRoot, 'projects', 'estagiarios-122026-99f7feb0'),
+          analyzedAt: new Date().toISOString(),
+          tableCount: 1,
+          totalRows: 3,
+          totalIssues: 0,
+        },
+        diagnostics: {
+          totalPages: 1,
+          repeatedHeadersRemoved: 0,
+          discardedTextBlocks: 0,
+          heuristicProfile: 'standard',
+        },
+        tables: [],
+        mergeCandidates: [],
+      });
+
+      expect(await adapter.listRecentEntries()).toHaveLength(0);
+    } finally {
+      await rm(sandboxRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
 });
