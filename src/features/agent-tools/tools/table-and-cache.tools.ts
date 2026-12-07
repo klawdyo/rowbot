@@ -4,6 +4,7 @@ import { applyComputedColumnTransform } from '../../data-validation/domain/compu
 import { applyDeterministicFormatToColumn } from '../../data-validation/domain/deterministic-column-formatter.service';
 import {
   addColumnToTable,
+  removeColumnFromTable,
   type ColumnInsertPosition,
 } from '../../data-validation/domain/table-column-operations.service';
 import { auditTableColumns } from '../../data-validation/domain/validation-br.service';
@@ -572,6 +573,68 @@ export function registerTableAndCacheTools(
         stepLabel: `table.add_column ("${created.header}")`,
         data: { columnId: created.id, header: created.header, totalColumns: table.columns.length },
       };
+    },
+  });
+
+  // 8e. Remoção determinística de uma coluna existente por ID ou cabeçalho
+  registry.register<{ columnSelector: string }>({
+    id: 'table.remove_column',
+    title: 'Remover coluna da tabela',
+    category: 'table',
+    privacy: 'local-only',
+    description:
+      'Remove uma coluna específica da tabela ativa por ID ou nome do cabeçalho, limpando suas células, preferências de exportação e reauditando a tabela.',
+    requiresPermission: false,
+    permissionKeyHint: 'Execução local automática',
+    parameters: [
+      {
+        name: 'columnSelector',
+        type: 'string',
+        required: true,
+        description: 'ID ou cabeçalho da coluna a ser removida (ex.: col-3, Observação, Status).',
+      },
+    ],
+    examplePrompts: [
+      'Remover a coluna Observação da tabela',
+      'Excluir a coluna Status',
+    ],
+    execute: async (args) => {
+      // Verifica se existe uma tabela ativa aberta no workspace
+      const table = deps.getActiveTable();
+      if (!table) {
+        return {
+          ok: false,
+          status: 'error',
+          summary: 'Nenhuma tabela ativa para remover coluna.',
+          stepLabel: 'Tabela ativa ausente',
+        };
+      }
+
+      // Tenta remover a coluna no serviço de domínio e trata erros amigáveis (inexistente ou última coluna)
+      try {
+        const removed = removeColumnFromTable(table, String(args.columnSelector ?? ''));
+        await deps.saveActiveTable(table);
+
+        return {
+          ok: true,
+          status: 'executed',
+          summary: `Coluna "${removed.header}" (${removed.id}) removida da tabela (${table.columns.length} coluna(s) restante(s)).`,
+          stepLabel: `table.remove_column ("${removed.header}")`,
+          data: {
+            removedColumnId: removed.id,
+            header: removed.header,
+            remainingColumns: table.columns.length,
+          },
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return {
+          ok: false,
+          status: 'error',
+          summary: message,
+          stepLabel: 'Erro ao remover coluna',
+        };
+      }
     },
   });
 

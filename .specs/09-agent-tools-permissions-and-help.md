@@ -58,6 +58,8 @@ Toda ferramenta exposta ao modelo é descrita por um contrato único (`IToolDefi
 | `table.filter_rows` | Filtra linhas na visualização por status (`all`, `issues`, `valid`) ou expressão textual. |
 | `table.search_cells` | Busca ocorrências textuais ou padrões em tabelas do projeto ativo sem expor linhas desnecessárias. |
 | `table.rename_column` | Renomeia cabeçalho de coluna persistindo em `working-state.json`. |
+| `table.add_column` | Adiciona uma nova coluna determinística na posição solicitada (início, fim, antes, depois ou índice). |
+| `table.remove_column` | Remove uma coluna por ID ou cabeçalho, limpando células, preferências de exportação e reauditando a tabela. |
 | `table.merge_compatible_tables` | Unifica tabelas com mesma assinatura de colunas na mesma ordem. |
 | `table.update_cells` | Aplica alterações pontuais de células com revalidação imediata e persistência. |
 | `table.export_xlsx` | Exporta tabela(s) para `.xlsx` válido (com/sem cabeçalho, seleção/ordem de colunas e preservação de zeros à esquerda). |

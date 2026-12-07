@@ -75,3 +75,56 @@ export function addColumnToTable(
   table.issues = auditTableColumns(table.columns, table.rows);
   return newColumn;
 }
+
+/**
+ * Remove determinística e completamente uma coluna da tabela por ID ou cabeçalho,
+ * limpando células, exibições computadas, preferências de exportação e reauditando a tabela.
+ */
+export function removeColumnFromTable(
+  table: IExtractedTable,
+  columnSelector: string,
+): ITableColumn {
+  // Normaliza o seletor para busca por ID exato ou cabeçalho insensível a maiúsculas
+  const rawSelector = columnSelector.trim();
+  const normalizedSelector = rawSelector.toLowerCase();
+
+  // Localiza o índice da coluna alvo priorizando correspondência exata de ID
+  let targetIndex = table.columns.findIndex((col) => col.id === rawSelector);
+  if (targetIndex < 0) {
+    targetIndex = table.columns.findIndex(
+      (col) => col.header.trim().toLowerCase() === normalizedSelector,
+    );
+  }
+
+  // Falha explicitamente caso a coluna solicitada não exista na tabela
+  if (targetIndex < 0) {
+    throw new Error(`Coluna "${columnSelector}" não encontrada na tabela "${table.name}".`);
+  }
+
+  // Impede remoção da última coluna restante para evitar tabela estruturalmente vazia
+  if (table.columns.length <= 1) {
+    throw new Error('Não é possível remover a última coluna restante da tabela.');
+  }
+
+  // Remove a definição da coluna da lista principal
+  const [removedColumn] = table.columns.splice(targetIndex, 1);
+
+  // Remove células brutas e valores computados associados à coluna em todas as linhas
+  for (const row of table.rows) {
+    delete row.cells[removedColumn.id];
+    if (row.computedDisplayCells && removedColumn.id in row.computedDisplayCells) {
+      delete row.computedDisplayCells[removedColumn.id];
+    }
+  }
+
+  // Sincroniza preferências salvas de exportação removendo referência à coluna excluída
+  if (table.exportPreferences) {
+    table.exportPreferences.columns = table.exportPreferences.columns.filter(
+      (pref) => pref.columnId !== removedColumn.id,
+    );
+  }
+
+  // Recalcula inconsistências de validação sobre as colunas remanescentes
+  table.issues = auditTableColumns(table.columns, table.rows);
+  return removedColumn;
+}

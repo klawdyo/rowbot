@@ -1,7 +1,7 @@
 {
   "name": "rowbot",
-  "version": "0.36.3",
-  "description": "Aplicativo desktop Electron + Vue (Rowbot) para extracao e auditoria de tabelas em PDF",
+  "version": "0.37.0",
+  "description": "Rowbot é um aplicativo desktop para extrair, auditar e exportar tabelas de arquivos PDF, Excel e CSV para planilhas XLSX com validação automática de CPF, e-mail e telefone.",
   "main": "dist-electron/main.mjs",
   "scripts": {
     "test": "vitest run",

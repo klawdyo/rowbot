@@ -327,6 +327,24 @@ describe('Table, Local DB & Cache Deterministic Tools (T14)', () => {
     expect(rowsRes.ok).toBe(true);
     expect(rowsRes.data?.totalRows).toBe(3);
     expect(rowsRes.data?.rows).toHaveLength(2);
+
+    // 9. Remoção determinística de coluna por nome ou ID via ferramenta table.remove_column
+    const removeColRes = await executor.execute<{ removedColumnId: string; header: string; remainingColumns: number }>(
+      'table.remove_column',
+      {
+        columnSelector: 'Status',
+      },
+    );
+    expect(removeColRes.ok).toBe(true);
+    expect(removeColRes.data?.header).toBe('Status');
+    expect(doc.tables[0].columns.some((c) => c.header === 'Status')).toBe(false);
+
+    // Tentativa de remover coluna inexistente retorna erro amigável
+    const removeMissingRes = await executor.execute('table.remove_column', {
+      columnSelector: 'Coluna Fantasma',
+    });
+    expect(removeMissingRes.ok).toBe(false);
+    expect(removeMissingRes.status).toBe('error');
   });
 
   it('retorna erro amigável quando não há tabela ativa nas ferramentas locais', async () => {
