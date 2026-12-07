@@ -5,6 +5,12 @@ import type {
   ColumnFormatMode,
   IColumnFormatExecutionResult,
 } from '../../data-validation/domain/column-format-mode.interface';
+import {
+  applyComputedColumnTransform,
+  convertComputedColumnToText,
+  recalculateComputedColumn,
+  type IComputedTransformResult,
+} from '../../data-validation/domain/computed-column-transform.service';
 import { applyDeterministicFormatToColumn } from '../../data-validation/domain/deterministic-column-formatter.service';
 import {
   addColumnToTable,
@@ -927,6 +933,66 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
+   * Aplica ou edita uma fórmula determinística (JS/TS) na coluna selecionada e persiste o novo estado.
+   */
+  function applyColumnFormula(
+    columnId: string,
+    expression: string,
+    description?: string,
+  ): IComputedTransformResult | null {
+    // Aborta silenciosamente quando não há tabela ativa aberta
+    const table = activeTable.value;
+    if (!table) {
+      return null;
+    }
+
+    // Executa a expressão sobre todas as linhas da tabela e atualiza contadores/persistência
+    const targetCol = table.columns.find((col) => col.id === columnId);
+    const result = applyComputedColumnTransform(table, columnId, expression, description);
+    syncDocumentSummaryCounts();
+    persistActiveDocument();
+    statusBanner.value = `Fórmula aplicada em "${targetCol?.header ?? columnId}": ${result.appliedCount} linha(s) calculada(s), ${result.failedRows.length} falha(s).`;
+    return result;
+  }
+
+  /**
+   * Recalcula manualmente uma coluna com fórmula a partir dos valores atuais da tabela e persiste o resultado.
+   */
+  function recalculateColumnFormula(columnId: string): IComputedTransformResult | null {
+    // Aborta silenciosamente quando não há tabela ativa aberta
+    const table = activeTable.value;
+    if (!table) {
+      return null;
+    }
+
+    // Reexecuta a fórmula já salva na coluna e informa o resumo no banner de status
+    const targetCol = table.columns.find((col) => col.id === columnId);
+    const result = recalculateComputedColumn(table, columnId);
+    syncDocumentSummaryCounts();
+    persistActiveDocument();
+    statusBanner.value = `Coluna "${targetCol?.header ?? columnId}" recalculada: ${result.appliedCount} linha(s) atualizada(s), ${result.failedRows.length} falha(s).`;
+    return result;
+  }
+
+  /**
+   * Converte uma coluna computada em coluna de texto fixa, preservando os valores calculados em row.cells.
+   */
+  function convertColumnFormulaToText(columnId: string): void {
+    // Aborta silenciosamente quando não há tabela ativa aberta
+    const table = activeTable.value;
+    if (!table) {
+      return;
+    }
+
+    // Materializa os valores calculados como texto editável e remove a fórmula da coluna
+    const targetCol = table.columns.find((col) => col.id === columnId);
+    convertComputedColumnToText(table, columnId);
+    syncDocumentSummaryCounts();
+    persistActiveDocument();
+    statusBanner.value = `Coluna "${targetCol?.header ?? columnId}" convertida para texto editável.`;
+  }
+
+  /**
    * Recalcula os totalizadores do projeto ativo e mantém a lista de recentes sincronizada.
    */
   function syncDocumentSummaryCounts(): void {
@@ -1032,6 +1098,9 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     removeColumn,
     setColumnSemanticType,
     formatColumnDeterministically,
+    applyColumnFormula,
+    recalculateColumnFormula,
+    convertColumnFormulaToText,
     saveTableExportPreferences,
     toggleSidebar,
   };

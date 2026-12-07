@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  FunctionSquare,
   GitMerge,
   IdCard,
   Mail,
@@ -12,7 +13,6 @@ import {
   Search,
   Table2,
   Type,
-  User,
   Wand2,
   X,
 } from '@lucide/vue';
@@ -23,8 +23,10 @@ import {
   getColumnFormatOptions,
 } from '../../data-validation/domain/deterministic-column-formatter.service';
 import { formatSemanticLabel } from '../../data-validation/domain/validation-br.service';
+import type { ITableColumn } from '../../pdf-extraction/domain/extracted-table.interface';
 import { useExportStore } from '../../xls-export/store/use-export-store';
 import { useWorkspaceStore } from '../store/use-workspace-store';
+import FormulaEditorModal from './FormulaEditorModal.vue';
 
 const workspaceStore = useWorkspaceStore();
 const exportStore = useExportStore();
@@ -37,6 +39,30 @@ const tableTabContextMenu = ref<{ tableId: string; currentName: string; x: numbe
 );
 const renamingTableTabId = ref<string | null>(null);
 const renamingTableTabDraft = ref<string>('');
+const formulaEditorState = ref<{ columnId: string; sampleRowId?: string } | null>(null);
+
+// Coluna atualmente aberta no editor de fórmulas
+const formulaEditorColumn = computed<ITableColumn | null>(() => {
+  if (!formulaEditorState.value || !workspaceStore.activeTable) {
+    return null;
+  }
+  return (
+    workspaceStore.activeTable.columns.find((col) => col.id === formulaEditorState.value?.columnId) ??
+    null
+  );
+});
+
+// Coluna atualmente alvo do menu de contexto do cabeçalho
+const contextMenuColumn = computed<ITableColumn | null>(() => {
+  if (!columnHeaderContextMenu.value || !workspaceStore.activeTable) {
+    return null;
+  }
+  return (
+    workspaceStore.activeTable.columns.find(
+      (col) => col.id === columnHeaderContextMenu.value?.columnId,
+    ) ?? null
+  );
+});
 
 /**
  * Conta quantas inconsistências existem atualmente em uma coluna específica da tabela ativa.
@@ -53,6 +79,62 @@ function countIssuesInColumn(columnId: string): number {
  */
 function getCellIssue(rowId: string, columnId: string) {
   return workspaceStore.activeIssueMap.get(`${rowId}::${columnId}`) ?? null;
+}
+
+/**
+ * Inicia a edição inline de uma célula ou abre o editor de fórmula quando a coluna é computada (somente leitura).
+ */
+function handleCellDoubleClick(rowId: string, column: ITableColumn, currentValue: string): void {
+  // Colunas com fórmula são somente leitura na célula: duplo clique abre o editor/inspetor da fórmula
+  if (column.computedDisplayExpression) {
+    openFormulaEditor(column.id, rowId);
+    return;
+  }
+  startCellEdit(rowId, column.id, currentValue);
+}
+
+/**
+ * Abre o modal do editor de fórmula com destaque sintático para uma coluna específica.
+ */
+function openFormulaEditor(columnId: string, sampleRowId?: string): void {
+  columnHeaderContextMenu.value = null;
+  formulaEditorState.value = { columnId, sampleRowId };
+}
+
+/**
+ * Fecha o modal do editor de fórmula sem aplicar alterações pendentes.
+ */
+function closeFormulaEditor(): void {
+  formulaEditorState.value = null;
+}
+
+/**
+ * Aplica a fórmula editada na coluna alvo e fecha o modal do editor.
+ */
+function handleApplyFormula(payload: {
+  columnId: string;
+  expression: string;
+  description?: string;
+}): void {
+  workspaceStore.applyColumnFormula(payload.columnId, payload.expression, payload.description);
+  formulaEditorState.value = null;
+}
+
+/**
+ * Recalcula manualmente uma coluna com fórmula a partir dos valores atuais das células.
+ */
+function handleRecalculateColumn(columnId: string): void {
+  columnHeaderContextMenu.value = null;
+  workspaceStore.recalculateColumnFormula(columnId);
+}
+
+/**
+ * Converte uma coluna computada em texto editável preservando os valores calculados e fecha menus/modais.
+ */
+function handleConvertFormulaToText(columnId: string): void {
+  columnHeaderContextMenu.value = null;
+  formulaEditorState.value = null;
+  workspaceStore.convertColumnFormulaToText(columnId);
 }
 
 /**
@@ -445,6 +527,20 @@ onUnmounted(() => {
               >
                 <div class="header-top-row">
                   <span class="header-name">{{ column.header }}</span>
+                  <button
+                    v-if="column.computedDisplayExpression"
+                    type="button"
+                    class="col-fx-pill"
+                    :title="
+                      column.computedDisplayDescription
+                        ? `${column.computedDisplayDescription} (${column.computedDisplayExpression})`
+                        : `Fórmula: ${column.computedDisplayExpression}`
+                    "
+                    @click="openFormulaEditor(column.id)"
+                  >
+                    <FunctionSquare :size="11" :stroke-width="2" />
+                    <span>fx</span>
+                  </button>
                   <span
                     v-if="countIssuesInColumn(column.id) > 0"
                     class="col-issue-pill tabular-nums"
@@ -467,23 +563,42 @@ onUnmounted(() => {
                   </span>
                 </div>
 
-                <!-- Tipo semântico limpo (sem nome de biblioteca) + formatador determinístico local -->
-                <div class="header-semantic-row">
+                <!-- Controles de fórmula (quando computada) ou tipo semântico + formatador determinístico local -->
+                <div v-if="column.computedDisplayExpression" class="header-formula-row">
+                  <button
+                    type="button"
+                    class="header-formula-btn"
+                    :title="`Editar fórmula da coluna ${column.header}`"
+                    @click="openFormulaEditor(column.id)"
+                  >
+                    <FunctionSquare :size="11" :stroke-width="1.9" />
+                    <span>Fórmula</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="header-formula-btn is-recalc"
+                    :title="`Recalcular coluna ${column.header} com os valores atuais`"
+                    @click="handleRecalculateColumn(column.id)"
+                  >
+                    <RefreshCw :size="11" :stroke-width="1.9" />
+                    <span>Recalcular</span>
+                  </button>
+                </div>
+
+                <div v-else class="header-semantic-row">
                   <span class="semantic-icon">
                     <Mail v-if="column.semanticType === 'email'" :size="12" :stroke-width="1.75" />
                     <IdCard v-else-if="column.semanticType === 'cpf'" :size="12" :stroke-width="1.75" />
                     <Phone v-else-if="column.semanticType === 'phone'" :size="12" :stroke-width="1.75" />
-                    <User v-else-if="column.semanticType === 'name'" :size="12" :stroke-width="1.75" />
                     <Type v-else :size="12" :stroke-width="1.75" />
                   </span>
                   <select
-                    :value="column.semanticType"
+                    :value="column.semanticType === 'name' ? 'generic' : column.semanticType"
                     class="semantic-select"
                     :aria-label="`Tipo da coluna ${column.header}`"
                     @change="handleColumnTypeChange(column.id, $event)"
                   >
                     <option value="generic">Texto</option>
-                    <option value="name">Nome</option>
                     <option value="numeric">Número</option>
                     <option value="date">Data</option>
                     <option value="datetime">Data/Hora</option>
@@ -533,6 +648,7 @@ onUnmounted(() => {
                 class="cell-data"
                 :class="{
                   'is-invalid': Boolean(getCellIssue(row.id, column.id)),
+                  'is-computed-cell': Boolean(column.computedDisplayExpression),
                   'tabular-nums':
                     column.semanticType === 'cpf' ||
                     column.semanticType === 'phone' ||
@@ -542,9 +658,11 @@ onUnmounted(() => {
                 }"
                 :title="
                   getCellIssue(row.id, column.id)?.message ??
-                  'Clique duas vezes para editar e salvar automaticamente'
+                  (column.computedDisplayExpression
+                    ? 'Coluna com fórmula (somente leitura) — clique duas vezes para inspecionar ou editar a fórmula'
+                    : 'Clique duas vezes para editar e salvar automaticamente')
                 "
-                @dblclick="startCellEdit(row.id, column.id, row.cells[column.id] ?? '')"
+                @dblclick="handleCellDoubleClick(row.id, column, row.cells[column.id] ?? '')"
               >
                 <input
                   v-if="editingKey === `${row.id}::${column.id}`"
@@ -602,6 +720,44 @@ onUnmounted(() => {
       role="menu"
       @click.stop
     >
+      <template v-if="contextMenuColumn?.computedDisplayExpression">
+        <button
+          type="button"
+          class="table-tab-context-item"
+          role="menuitem"
+          @click="openFormulaEditor(columnHeaderContextMenu.columnId)"
+        >
+          Editar fórmula (fx)...
+        </button>
+        <button
+          type="button"
+          class="table-tab-context-item"
+          role="menuitem"
+          @click="handleRecalculateColumn(columnHeaderContextMenu.columnId)"
+        >
+          Recalcular coluna
+        </button>
+        <button
+          type="button"
+          class="table-tab-context-item"
+          role="menuitem"
+          @click="handleConvertFormulaToText(columnHeaderContextMenu.columnId)"
+        >
+          Converter para texto
+        </button>
+        <div class="table-tab-context-separator" role="separator" />
+      </template>
+      <template v-else>
+        <button
+          type="button"
+          class="table-tab-context-item"
+          role="menuitem"
+          @click="openFormulaEditor(columnHeaderContextMenu.columnId)"
+        >
+          Definir fórmula (fx)...
+        </button>
+        <div class="table-tab-context-separator" role="separator" />
+      </template>
       <button
         type="button"
         class="table-tab-context-item"
@@ -665,6 +821,17 @@ onUnmounted(() => {
         Fechar aba
       </button>
     </div>
+
+    <!-- Modal leve de edição e preview de fórmulas com destaque sintático -->
+    <FormulaEditorModal
+      :open="Boolean(formulaEditorState)"
+      :table="workspaceStore.activeTable"
+      :column="formulaEditorColumn"
+      :sample-row-id="formulaEditorState?.sampleRowId"
+      @close="closeFormulaEditor"
+      @apply="handleApplyFormula"
+      @convert-to-text="handleConvertFormulaToText"
+    />
   </div>
 </template>
 
@@ -1128,6 +1295,60 @@ onUnmounted(() => {
 
 .cell-data {
   cursor: text;
+}
+
+.cell-data.is-computed-cell {
+  cursor: pointer;
+}
+
+.col-fx-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: var(--font-mono, monospace);
+  cursor: pointer;
+}
+
+.col-fx-pill:hover {
+  background-color: var(--accent-primary);
+  color: var(--text-inverse, #ffffff);
+}
+
+.header-formula-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.header-formula-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.header-formula-btn:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.header-formula-btn.is-recalc {
+  color: var(--accent-text);
 }
 
 .cell-data.is-invalid {

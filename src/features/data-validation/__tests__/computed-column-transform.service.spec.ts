@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { IExtractedTable } from '../../pdf-extraction/domain/extracted-table.interface';
 import {
   applyComputedColumnTransform,
+  convertComputedColumnToText,
+  evaluateFormulaPreviewForRow,
   parseBrazilianNumber,
+  recalculateComputedColumn,
 } from '../domain/computed-column-transform.service';
 
 describe('computed-column-transform.service (Value Object)', () => {
@@ -63,5 +66,53 @@ describe('computed-column-transform.service (Value Object)', () => {
     expect(() => applyComputedColumnTransform(table, 'inexistente', '1')).toThrow();
     expect(() => applyComputedColumnTransform(table, 'c1', 'process.exit(1)')).toThrow();
     expect(() => applyComputedColumnTransform(table, 'c1', 'fetch("http://x")')).toThrow();
+  });
+
+  it('previews a formula on a single row, recalculates after source edits and converts computed column to fixed text', () => {
+    const table: IExtractedTable = {
+      id: 'tbl-2',
+      name: 'Estagiários',
+      pageRange: { start: 1, end: 1 },
+      columns: [
+        { id: 'col-1', header: 'Nome', semanticType: 'generic', confidence: 0 },
+        { id: 'col-2', header: 'Idade', semanticType: 'numeric', confidence: 1 },
+        { id: 'col-3', header: 'Faixa Etária', semanticType: 'generic', confidence: 0 },
+      ],
+      rows: [
+        { id: 'r1', sourcePage: 1, cells: { 'col-1': 'Ana', 'col-2': '25', 'col-3': '' } },
+        { id: 'r2', sourcePage: 1, cells: { 'col-1': 'João', 'col-2': '19', 'col-3': '' } },
+      ],
+      issues: [],
+    };
+
+    // Preview não deve mutar a tabela
+    const previewOk = evaluateFormulaPreviewForRow(
+      table,
+      'num(row["Idade"]) >= 21 ? "Adulto" : "Jovem"',
+      'r1',
+    );
+    expect(previewOk).toEqual({ ok: true, value: 'Adulto' });
+    expect(table.columns[2].computedDisplayExpression).toBeUndefined();
+
+    // Preview com erro de sintaxe devolve ok: false com mensagem
+    const previewErr = evaluateFormulaPreviewForRow(table, 'num(row[', 'r1');
+    expect(previewErr.ok).toBe(false);
+
+    // Aplica fórmula e depois altera célula de origem -> recálculo manual atualiza o valor computado
+    applyComputedColumnTransform(table, 'col-3', 'num(row["Idade"]) >= 21 ? "Adulto" : "Jovem"', 'Classificar faixa');
+    expect(table.rows[1].computedDisplayCells?.['col-3']).toBe('Jovem');
+
+    table.rows[1].cells['col-2'] = '30';
+    const recalc = recalculateComputedColumn(table, 'col-3');
+    expect(recalc.appliedCount).toBe(2);
+    expect(table.rows[1].computedDisplayCells?.['col-3']).toBe('Adulto');
+
+    // Converter para texto grava os valores calculados em row.cells e remove a fórmula da coluna
+    convertComputedColumnToText(table, 'col-3');
+    expect(table.columns[2].computedDisplayExpression).toBeUndefined();
+    expect(table.columns[2].computedDisplayDescription).toBeUndefined();
+    expect(table.rows[0].cells['col-3']).toBe('Adulto');
+    expect(table.rows[1].cells['col-3']).toBe('Adulto');
+    expect(table.rows[0].computedDisplayCells?.['col-3']).toBeUndefined();
   });
 });

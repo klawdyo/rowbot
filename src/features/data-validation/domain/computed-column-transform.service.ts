@@ -113,3 +113,109 @@ export function applyComputedColumnTransform(
 
   return { appliedCount, failedRows };
 }
+
+/**
+ * Avalia uma expressão de fórmula em uma única linha de amostra para preview ao vivo sem mutar a tabela.
+ */
+export function evaluateFormulaPreviewForRow(
+  table: IExtractedTable,
+  expression: string,
+  rowId?: string,
+): { ok: true; value: string } | { ok: false; error: string } {
+  // Valida expressão vazia ou contendo identificadores bloqueados antes de compilar
+  const trimmed = expression.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Digite uma expressão JavaScript/TypeScript válida.' };
+  }
+  if (FORBIDDEN_EXPRESSION_PATTERN.test(trimmed)) {
+    return { ok: false, error: 'Expressão rejeitada por conter identificador não permitido.' };
+  }
+
+  // Seleciona a linha solicitada ou a primeira linha disponível como amostra
+  const sampleRow = (rowId ? table.rows.find((r) => r.id === rowId) : undefined) ?? table.rows[0];
+  if (!sampleRow) {
+    return { ok: false, error: 'A tabela não possui linhas para pré-visualização.' };
+  }
+
+  try {
+    // Compila a expressão pura isolada com acesso apenas a row, num e str
+    const evaluator = new Function(
+      'row',
+      'num',
+      'str',
+      `"use strict"; return (${trimmed});`,
+    ) as (
+      row: Record<string, string>,
+      num: (v: unknown) => number,
+      str: (v: unknown) => string,
+    ) => unknown;
+
+    // Monta dicionário de contexto acessível tanto por ID quanto por cabeçalho
+    const rowContext: Record<string, string> = { ...sampleRow.cells };
+    for (const col of table.columns) {
+      rowContext[col.header] = sampleRow.cells[col.id] ?? '';
+    }
+
+    const evaluated = evaluator(rowContext, parseBrazilianNumber, (v) => String(v ?? ''));
+    if (evaluated === null || evaluated === undefined || Number.isNaN(evaluated)) {
+      return { ok: false, error: 'Resultado vazio ou numérico inválido (NaN).' };
+    }
+    return { ok: true, value: String(evaluated) };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Erro ao avaliar expressão.';
+    return { ok: false, error: reason };
+  }
+}
+
+/**
+ * Recalcula manualmente uma coluna que já possui fórmula salva usando os valores atuais das células.
+ */
+export function recalculateComputedColumn(
+  table: IExtractedTable,
+  targetColumnId: string,
+): IComputedTransformResult {
+  // Localiza a coluna alvo e valida se há fórmula configurada
+  const targetColumn = table.columns.find((col) => col.id === targetColumnId);
+  if (!targetColumn) {
+    throw new Error(`Coluna "${targetColumnId}" não encontrada na tabela ativa.`);
+  }
+  if (!targetColumn.computedDisplayExpression?.trim()) {
+    throw new Error(`A coluna "${targetColumn.header}" não possui fórmula configurada.`);
+  }
+
+  // Reexecuta a expressão determinística preservando a descrição legível existente
+  return applyComputedColumnTransform(
+    table,
+    targetColumn.id,
+    targetColumn.computedDisplayExpression,
+    targetColumn.computedDisplayDescription,
+  );
+}
+
+/**
+ * Converte uma coluna computada em coluna de texto fixa, gravando os valores calculados em row.cells e removendo a fórmula.
+ */
+export function convertComputedColumnToText(
+  table: IExtractedTable,
+  targetColumnId: string,
+): void {
+  // Localiza a coluna alvo dentro da tabela
+  const targetColumn = table.columns.find((col) => col.id === targetColumnId);
+  if (!targetColumn) {
+    throw new Error(`Coluna "${targetColumnId}" não encontrada na tabela ativa.`);
+  }
+
+  // Materializa o valor calculado atual em row.cells e limpa a projeção computada de cada linha
+  for (const row of table.rows) {
+    const computedValue = row.computedDisplayCells?.[targetColumnId];
+    if (computedValue !== undefined) {
+      row.cells[targetColumnId] = computedValue;
+      delete row.computedDisplayCells![targetColumnId];
+    }
+  }
+
+  // Remove os metadados de fórmula da coluna e reaudita a tabela
+  delete targetColumn.computedDisplayExpression;
+  delete targetColumn.computedDisplayDescription;
+  table.issues = auditTableColumns(table.columns, table.rows);
+}
