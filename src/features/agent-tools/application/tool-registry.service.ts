@@ -6,7 +6,7 @@ import type {
 import type { IToolRegistryPort } from '../ports/tool-registry.port.interface';
 
 /**
- * Mantém a fonte única de verdade de todas as ferramentas que o Extract oferece ao modelo e ao Índice de Ajuda.
+ * Mantém a fonte única de verdade de todas as ferramentas que o Rowbot oferece ao modelo e ao Índice de Ajuda.
  */
 export class ToolRegistryService implements IToolRegistryPort {
   private readonly tools = new Map<string, IToolDefinition>();
@@ -86,7 +86,7 @@ export class ToolRegistryService implements IToolRegistryPort {
   public buildModelSystemPromptCatalog(): string {
     // Serializa cada ferramenta com parâmetros e política de privacidade para o modelo
     const lines: string[] = [
-      'Ferramentas disponíveis no Extract (prefira ferramentas 100% locais antes de pedir dados sensíveis):',
+      'Ferramentas disponíveis no Rowbot (prefira ferramentas 100% locais antes de pedir dados sensíveis):',
     ];
 
     for (const descriptor of this.listDescriptors()) {

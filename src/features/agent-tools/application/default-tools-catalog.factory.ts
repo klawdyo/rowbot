@@ -8,7 +8,7 @@ import type { ITableAndCacheToolsDeps } from '../tools/table-and-cache-tools-dep
 import { ToolRegistryService } from './tool-registry.service';
 
 /**
- * Constrói o registro completo de ferramentas reais do Extract a partir de suas dependências hexagonais.
+ * Constrói o registro completo de ferramentas reais do Rowbot a partir de suas dependências hexagonais.
  */
 export function createFullToolRegistry(
   tableDeps: ITableAndCacheToolsDeps,

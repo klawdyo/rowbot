@@ -337,7 +337,7 @@ export class AgyCliRunnerAdapter implements IAgentRunnerPort {
 
     // Constrói prompt estruturado orientando o modelo a retornar JSON de patch quando sugerir correções
     const structuredPrompt = [
-      `Você está auxiliando o aplicativo Extract na tabela "${activeTable.name}".`,
+      `Você está auxiliando o aplicativo Rowbot na tabela "${activeTable.name}".`,
       `O arquivo "${snapshotPath}" contém as colunas, linhas e inconsistências atuais.`,
       `Solicitação do usuário: ${prompt}`,
       'Responda em português do Brasil de forma concisa. Se sugerir alterações de células, inclua um bloco ```json com {"summary": "...", "updatedCells": [{"rowId": "...", "columnId": "...", "nextValue": "..."}]}.',

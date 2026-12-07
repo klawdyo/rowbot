@@ -1,6 +1,6 @@
 {
   "name": "rowbot",
-  "version": "0.38.0",
+  "version": "0.38.1",
   "description": "Rowbot é um aplicativo desktop para extrair, auditar e exportar tabelas de arquivos PDF, Excel e CSV para planilhas XLSX com validação automática de CPF, e-mail e telefone.",
   "main": "dist-electron/main.mjs",
   "scripts": {

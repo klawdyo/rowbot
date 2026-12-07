@@ -171,10 +171,10 @@ async function runCli(): Promise<void> {
     profile,
   });
 
-  console.log(`\n[Extract] Planilha .xlsx gerada com sucesso: ${result.outputXlsxPath}`);
-  console.log(`[Extract] Cache salvo em: ${result.cacheDirectoryPath}`);
+  console.log(`\n[Rowbot] Planilha .xlsx gerada com sucesso: ${result.outputXlsxPath}`);
+  console.log(`[Rowbot] Cache salvo em: ${result.cacheDirectoryPath}`);
   console.log(
-    `[Extract] Abas geradas: ${result.sheetCount} | Linhas exportadas: ${result.exportedRows} | Inconsistências detectadas: ${result.totalIssues}`,
+    `[Rowbot] Abas geradas: ${result.sheetCount} | Linhas exportadas: ${result.exportedRows} | Inconsistências detectadas: ${result.totalIssues}`,
   );
 
   for (const table of result.tables) {
@@ -195,7 +195,7 @@ const isDirectExecution =
 if (isDirectExecution) {
   runCli().catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
-    console.error(`[Extract] Falha na extração: ${message}`);
+    console.error(`[Rowbot] Falha na extração: ${message}`);
     process.exit(1);
   });
 }

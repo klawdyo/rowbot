@@ -813,7 +813,7 @@ export function registerTableAndCacheTools(
     requiresPermission: false,
     permissionKeyHint: 'Execução local automática',
     parameters: [],
-    examplePrompts: ['Listar todos os projetos que já tenho no Extract'],
+    examplePrompts: ['Listar todos os projetos que já tenho no Rowbot'],
     execute: async () => {
       const projects = await deps.listProjects();
       return {

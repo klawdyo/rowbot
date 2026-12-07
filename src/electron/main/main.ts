@@ -103,7 +103,7 @@ function applyWindowChrome(
     });
   }
 
-  // Atualiza o ícone nativo da janela e barra de tarefas com o PNG oficial do Extract
+  // Atualiza o ícone nativo da janela e barra de tarefas com o PNG oficial do Rowbot
   const iconImage = nativeImage.createFromPath(resolveWindowIconPath(palette, theme));
   if (!iconImage.isEmpty()) {
     win.setIcon(iconImage);
@@ -516,7 +516,7 @@ function registerExtractIpcHandlers(): void {
 }
 
 /**
- * Cria a janela desktop principal do Extract com titleBarStyle hidden (sem menu File/Edit/View) e ícone próprio.
+ * Cria a janela desktop principal do Rowbot com titleBarStyle hidden (sem menu File/Edit/View) e ícone próprio.
  */
 async function createMainWindow(): Promise<void> {
   // Remove completamente o menu nativo padrão (File, Edit, View, Window) e inicia em tema escuro nativo

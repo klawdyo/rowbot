@@ -6,7 +6,7 @@ import { PreviewAppGatewayAdapter } from '../../../shared/adapters/preview-app-g
 import { setAppGateway } from '../../../shared/adapters/app-gateway.registry';
 import { useWorkspaceStore } from '../store/use-workspace-store';
 
-describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud Consent)', () => {
+describe('Rowbot Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud Consent)', () => {
   beforeEach(() => {
     // Isola Pinia e injeta uma instância limpa do adaptador de prévia antes de cada teste
     setActivePinia(createPinia());

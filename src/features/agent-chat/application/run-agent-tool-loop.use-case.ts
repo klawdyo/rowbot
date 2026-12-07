@@ -311,7 +311,7 @@ function buildStructuredTurnPrompt(
     .join(', ');
 
   const lines: string[] = [
-    `Você está auxiliando o aplicativo Extract na tabela "${activeTable.name}" (${activeTable.rows.length} linhas; colunas: ${columnsSummary}).`,
+    `Você está auxiliando o aplicativo Rowbot na tabela "${activeTable.name}" (${activeTable.rows.length} linhas; colunas: ${columnsSummary}).`,
     catalogPrompt,
     'Protocolo obrigatório de resposta (responda APENAS com um objeto JSON válido):',
     '1) Para chamar uma ferramenta: {"type":"tool_call","toolId":"<id>","args":{...},"thought":"motivo curto"}',
@@ -330,7 +330,7 @@ function buildStructuredTurnPrompt(
 }
 
 /**
- * Orquestra o loop de execução entre o CLI `agy` e as ferramentas registradas do Extract com pausa para permissões cruas.
+ * Orquestra o loop de execução entre o CLI `agy` e as ferramentas registradas do Rowbot com pausa para permissões cruas.
  */
 export class RunAgentToolLoopUseCase {
   private readonly registry: IToolRegistryPort;

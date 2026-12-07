@@ -7,7 +7,7 @@ import type {
 import type { IToolRegistryPort } from '../ports/tool-registry.port.interface';
 
 /**
- * Orquestra a execução segura de qualquer ferramenta do Extract validando parâmetros e permissões cruas.
+ * Orquestra a execução segura de qualquer ferramenta do Rowbot validando parâmetros e permissões cruas.
  */
 export class ExecuteAgentToolUseCase {
   private readonly registry: IToolRegistryPort;
@@ -36,7 +36,7 @@ export class ExecuteAgentToolUseCase {
       return {
         ok: false,
         status: 'error',
-        summary: `Ferramenta desconhecida no catálogo do Extract: "${toolId}".`,
+        summary: `Ferramenta desconhecida no catálogo do Rowbot: "${toolId}".`,
         stepLabel: `Ferramenta "${toolId}" não encontrada`,
       };
     }

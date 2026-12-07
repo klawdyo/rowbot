@@ -92,7 +92,7 @@ function formatPrivacyLabel(privacy: ToolPrivacyLevel): string {
   <BaseDrawer
     :open="helpStore.drawerOpen"
     title="Ajuda e Ferramentas do Modelo"
-    subtitle="Catálogo vivo das ferramentas que o Extract oferece ao agente e controle de permissões cruas."
+    subtitle="Catálogo vivo das ferramentas que o Rowbot oferece ao agente e controle de permissões cruas."
     aria-label="Ajuda e Ferramentas do Modelo"
     width="560px"
     close-label="Fechar ajuda e índice de ferramentas"
@@ -182,7 +182,7 @@ function formatPrivacyLabel(privacy: ToolPrivacyLevel): string {
           <div class="perm-explainer">
             <ShieldCheck :size="16" :stroke-width="1.8" class="explainer-icon" />
             <div>
-              <strong>Como funcionam as permissões cruas no Extract</strong>
+              <strong>Como funcionam as permissões cruas no Rowbot</strong>
               <p>
                 Ao aprovar um comando base como <code class="mono-data">shell:ls</code>, todas as variações de
                 argumentos (<code class="mono-data">ls</code>, <code class="mono-data">ls -l</code>,

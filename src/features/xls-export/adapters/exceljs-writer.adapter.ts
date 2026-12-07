@@ -53,7 +53,7 @@ function calculateColumnWidth(
  */
 function buildExcelWorkbook(sheets: ISpreadsheetWorksheetPayload[]): ExcelJS.Workbook {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'Extract';
+  workbook.creator = 'Rowbot';
   workbook.created = new Date();
 
   const usedSheetNames = new Set<string>();

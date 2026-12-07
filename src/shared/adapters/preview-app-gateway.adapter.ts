@@ -837,7 +837,7 @@ export class PreviewAppGatewayAdapter implements IAppGatewayPort {
   }
 
   /**
-   * Retorna o catálogo oficial de ferramentas gerado a partir dos registradores reais do Extract.
+   * Retorna o catálogo oficial de ferramentas gerado a partir dos registradores reais do Rowbot.
    */
   public async listToolsCatalog(): Promise<IToolDescriptorForUi[]> {
     return buildDefaultToolsCatalogDescriptors();

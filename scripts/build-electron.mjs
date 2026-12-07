@@ -50,6 +50,6 @@ async function buildElectronEntries() {
 
 // Executa a compilação dos scripts do Electron Main e Preload
 buildElectronEntries().catch((error) => {
-  console.error('[Extract] Falha ao compilar Electron:', error);
+  console.error('[Rowbot] Falha ao compilar Electron:', error);
   process.exit(1);
 });

@@ -9,7 +9,7 @@ export type ToolCategory = 'table' | 'project-cache' | 'machine-fs' | 'web';
 export type ToolPrivacyLevel = 'local-only' | 'machine-action' | 'internet';
 
 /**
- * Descreve um parâmetro aceito por uma ferramenta registrada no catálogo do Extract.
+ * Descreve um parâmetro aceito por uma ferramenta registrada no catálogo do Rowbot.
  */
 export interface IToolParameterSpec {
   name: string;
@@ -54,7 +54,7 @@ export interface IToolExecutionContext {
 }
 
 /**
- * Representa o resultado padronizado de qualquer execução de ferramenta no Extract.
+ * Representa o resultado padronizado de qualquer execução de ferramenta no Rowbot.
  */
 export interface IToolExecutionResult<TData = unknown> {
   ok: boolean;

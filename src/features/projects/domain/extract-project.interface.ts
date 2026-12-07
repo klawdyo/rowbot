@@ -44,7 +44,7 @@ export interface IExtractProjectSummary {
 }
 
 /**
- * Representa um projeto completo do Extract contendo um ou múltiplos arquivos PDF e permissões de projeto.
+ * Representa um projeto completo do Rowbot contendo um ou múltiplos arquivos PDF e permissões de projeto.
  */
 export interface IExtractProject {
   summary: IExtractProjectSummary;

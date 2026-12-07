@@ -7,7 +7,7 @@ import { ElectronIpcGatewayAdapter } from '../shared/adapters/electron-ipc-gatew
 import App from './App.vue';
 
 /**
- * Inicializa a aplicação Vue 3 com Pinia no renderer do Extract conectando o Electron IPC quando disponível.
+ * Inicializa a aplicação Vue 3 com Pinia no renderer do Rowbot conectando o Electron IPC quando disponível.
  */
 function bootstrapRenderer(): void {
   // Injeta o adaptador IPC real quando o app estiver rodando dentro do shell desktop Electron

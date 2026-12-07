@@ -204,6 +204,6 @@ export function extractBasePermissionKeys(
     return extractShellPermissionKeys(String(args.command ?? ''));
   }
 
-  // Para ferramentas nativas do Extract, a chave crua é o próprio identificador da ferramenta
+  // Para ferramentas nativas do Rowbot, a chave crua é o próprio identificador da ferramenta
   return [toolId.trim()];
 }
