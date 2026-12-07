@@ -170,6 +170,26 @@ function handleInsertColumnRelative(position: 'before' | 'after'): void {
 }
 
 /**
+ * Remove a coluna clicada com o botão direito no cabeçalho da tabela e fecha o menu de contexto.
+ */
+function handleRemoveColumnFromMenu(): void {
+  // Garante que existe um menu de contexto aberto com coluna alvo válida
+  const menu = columnHeaderContextMenu.value;
+  if (!menu) {
+    return;
+  }
+
+  // Cancela edição inline caso o usuário estivesse editando uma célula da coluna que será removida
+  if (editingKey.value?.endsWith(`::${menu.columnId}`)) {
+    cancelCellEdit();
+  }
+
+  // Solicita remoção determinística na store e fecha o menu imediatamente
+  workspaceStore.removeColumn(menu.columnId);
+  columnHeaderContextMenu.value = null;
+}
+
+/**
  * Abre o menu de contexto ao clicar com o botão direito em uma aba de tabela.
  */
 function openTableTabContextMenu(tableId: string, currentName: string, event: MouseEvent): void {
@@ -597,6 +617,21 @@ onUnmounted(() => {
         @click="handleInsertColumnRelative('after')"
       >
         Adicionar coluna depois
+      </button>
+      <div class="table-tab-context-separator" role="separator" />
+      <button
+        type="button"
+        class="table-tab-context-item is-danger"
+        role="menuitem"
+        :disabled="(workspaceStore.activeTable?.columns.length ?? 0) <= 1"
+        :title="
+          (workspaceStore.activeTable?.columns.length ?? 0) <= 1
+            ? 'Não é possível remover a última coluna restante da tabela'
+            : 'Remover esta coluna e suas células da tabela'
+        "
+        @click="handleRemoveColumnFromMenu()"
+      >
+        Remover coluna
       </button>
     </div>
 
@@ -1179,5 +1214,25 @@ onUnmounted(() => {
 .table-tab-context-item:hover {
   background-color: var(--accent-primary);
   color: var(--text-inverse, #ffffff);
+}
+
+.table-tab-context-separator {
+  height: 1px;
+  margin: 3px 4px;
+  background-color: var(--border-subtle);
+}
+
+.table-tab-context-item.is-danger {
+  color: var(--status-error-text);
+}
+
+.table-tab-context-item.is-danger:hover:not(:disabled) {
+  background-color: var(--status-error-bg);
+  color: var(--status-error-text);
+}
+
+.table-tab-context-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 </style>

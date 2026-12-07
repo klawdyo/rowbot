@@ -8,6 +8,7 @@ import type {
 import { applyDeterministicFormatToColumn } from '../../data-validation/domain/deterministic-column-formatter.service';
 import {
   addColumnToTable,
+  removeColumnFromTable,
   type IAddColumnOptions,
 } from '../../data-validation/domain/table-column-operations.service';
 import { auditTableColumns } from '../../data-validation/domain/validation-br.service';
@@ -863,6 +864,28 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
   }
 
   /**
+   * Remove determinística e completamente uma coluna da tabela ativa e persiste o novo estado no cache local.
+   */
+  function removeColumn(columnSelector: string): void {
+    // Aborta silenciosamente quando não há tabela ativa selecionada
+    const table = activeTable.value;
+    if (!table) {
+      return;
+    }
+
+    // Executa a remoção via serviço de domínio e informa erro amigável se for a última coluna
+    try {
+      const removed = removeColumnFromTable(table, columnSelector);
+      syncDocumentSummaryCounts();
+      persistActiveDocument();
+      statusBanner.value = `Coluna "${removed.header}" removida da tabela.`;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      statusBanner.value = message;
+    }
+  }
+
+  /**
    * Reclassifica o tipo semântico de uma coluna, regera imediatamente a validação e salva o estado.
    */
   function setColumnSemanticType(columnId: string, nextType: SemanticColumnType): void {
@@ -1006,6 +1029,7 @@ export const useWorkspaceStore = defineStore('table-workspace', () => {
     applyAgentCellUpdates,
     applyBackendTableUpdate,
     addColumn,
+    removeColumn,
     setColumnSemanticType,
     formatColumnDeterministically,
     saveTableExportPreferences,

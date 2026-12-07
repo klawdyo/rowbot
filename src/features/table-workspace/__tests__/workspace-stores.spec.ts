@@ -427,4 +427,26 @@ describe('Extract Pinia Stores (2-Level Tabs, Persistence, Local Tools & Cloud C
     expect(feedbackLog).toBeDefined();
     expect(feedbackLog?.relatedEntryId).toBe('dec-cloud-1');
   });
+
+  it('removes a column from the active table, cleans cells/issues and persists working state', async () => {
+    const workspaceStore = useWorkspaceStore();
+    await workspaceStore.openProject('cache-servidores-2026');
+
+    const initialCount = workspaceStore.activeTable!.columns.length;
+    const targetCol = workspaceStore.activeTable!.columns[1];
+
+    // Remove a coluna escolhida e confirma atualização imediata na grade e na persistência
+    workspaceStore.removeColumn(targetCol.id);
+    expect(workspaceStore.activeTable?.columns).toHaveLength(initialCount - 1);
+    expect(workspaceStore.activeTable?.columns.some((c) => c.id === targetCol.id)).toBe(false);
+    expect(
+      workspaceStore.activeTable?.rows.every((row) => !(targetCol.id in row.cells)),
+    ).toBe(true);
+    expect(workspaceStore.statusBanner).toContain(targetCol.header);
+
+    // Recarrega o projeto para garantir que a remoção foi persistida em working-state.json
+    workspaceStore.closeProjectTab('cache-servidores-2026');
+    await workspaceStore.openProject('cache-servidores-2026');
+    expect(workspaceStore.activeTable?.columns.some((c) => c.id === targetCol.id)).toBe(false);
+  });
 });
