@@ -52,6 +52,50 @@ export class ActiveWorkspaceStateService {
   }
 
   /**
+   * Garante que a tabela ativa enviada pelo renderer esteja sincronizada no processo Main,
+   * mesmo quando o projeto foi aberto sem nenhuma edição prévia gravada em working-state.
+   */
+  public ensureActiveTable(table: IExtractedTable, projectId?: string): void {
+    // Clona a tabela recebida para evitar mutações compartilhadas inesperadas
+    const snapshot = JSON.parse(JSON.stringify(table)) as IExtractedTable;
+
+    // Se o documento ativo já contém esta tabela, apenas atualiza sua versão em memória e foca nela
+    if (this.activeDocument && this.activeDocument.tables.some((tbl) => tbl.id === snapshot.id)) {
+      const nextTables = this.activeDocument.tables.map((tbl) =>
+        tbl.id === snapshot.id ? snapshot : tbl,
+      );
+      this.activeDocument = this.rebuildDocumentSummary(this.activeDocument, nextTables);
+      this.activeTableId = snapshot.id;
+      return;
+    }
+
+    // Caso não exista documento ativo (ou pertença a outro projeto), cria um contexto mínimo em memória com a tabela
+    const resolvedDocId = projectId || snapshot.id;
+    this.activeDocument = {
+      projectId,
+      summary: {
+        id: resolvedDocId,
+        fileName: snapshot.name,
+        sourcePath: '',
+        cacheDirectoryPath: '',
+        analyzedAt: new Date().toISOString(),
+        tableCount: 1,
+        totalRows: snapshot.rows.length,
+        totalIssues: snapshot.issues.length,
+      },
+      diagnostics: {
+        totalPages: Math.max(1, snapshot.pageRange.end),
+        repeatedHeadersRemoved: 0,
+        discardedTextBlocks: 0,
+        heuristicProfile: 'standard',
+      },
+      tables: [snapshot],
+      mergeCandidates: [],
+    };
+    this.activeTableId = snapshot.id;
+  }
+
+  /**
    * Retorna o documento atualmente ativo ou null quando nenhum estiver carregado.
    */
   public getActiveDocument(): ICachedDocument | null {

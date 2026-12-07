@@ -131,8 +131,48 @@ function registerExtractIpcHandlers(): void {
   );
   const xlsxExportUseCase = new ExportTableSpreadsheetUseCase(new ExcelJsWriterAdapter());
   const agentRunner = new AgyCliRunnerAdapter();
+  /**
+   * Persiste alterações de tabelas de um documento vinculado a projeto em ~/.extract/projects/.
+   */
+  const persistProjectWorkingState = async (document: {
+    projectId?: string;
+    attachedFiles?: Array<{
+      summary: { fileId: string };
+      diagnostics?: unknown;
+      tableIds: string[];
+    }>;
+    tables?: IExtractedTable[];
+  }): Promise<void> => {
+    // Ignora documentos sintéticos sem projeto/arquivos anexados (o renderer persiste o snapshot completo via IPC)
+    if (!document?.projectId || !Array.isArray(document.attachedFiles) || document.attachedFiles.length === 0) {
+      return;
+    }
+    try {
+      const existingProject = await projectRepository.loadProject(document.projectId);
+      for (const attached of document.attachedFiles) {
+        const existingFile = existingProject.files.find(
+          (f) => f.summary.fileId === attached.summary.fileId,
+        );
+        if (!existingFile) {
+          continue;
+        }
+        const updatedTables = (document.tables ?? []).filter((tbl) =>
+          attached.tableIds.includes(tbl.id),
+        );
+        await projectRepository.saveFileWorkingState(document.projectId, {
+          ...existingFile,
+          diagnostics:
+            (attached.diagnostics as typeof existingFile.diagnostics) ?? existingFile.diagnostics,
+          tables: updatedTables,
+        });
+      }
+    } catch {
+      // Ignora erro caso o projeto já tenha sido excluído
+    }
+  };
+
   const activeWorkspaceState = new ActiveWorkspaceStateService((doc) =>
-    cacheRepository.saveWorkingState(doc),
+    persistProjectWorkingState(doc),
   );
   const toolRegistry = createFullToolRegistry(
     {
@@ -218,30 +258,7 @@ function registerExtractIpcHandlers(): void {
   // Persiste alterações diretas na tabela exclusivamente em ~/.extract/projects/
   ipcMain.handle('extract:save-working-state', async (_event, document) => {
     activeWorkspaceState.setActiveDocument(document, activeWorkspaceState.getActiveTable()?.id ?? null);
-    if (!document?.projectId || !Array.isArray(document.attachedFiles) || document.attachedFiles.length === 0) {
-      return;
-    }
-    try {
-      const existingProject = await projectRepository.loadProject(document.projectId);
-      for (const attached of document.attachedFiles) {
-        const existingFile = existingProject.files.find(
-          (f) => f.summary.fileId === attached.summary.fileId,
-        );
-        if (!existingFile) {
-          continue;
-        }
-        const updatedTables = (document.tables ?? []).filter((tbl: { id: string }) =>
-          attached.tableIds.includes(tbl.id),
-        );
-        await projectRepository.saveFileWorkingState(document.projectId, {
-          ...existingFile,
-          diagnostics: attached.diagnostics ?? existingFile.diagnostics,
-          tables: updatedTables,
-        });
-      }
-    } catch {
-      // Ignora erro caso o projeto já tenha sido excluído
-    }
+    await persistProjectWorkingState(document);
   });
 
   // Atualiza qual aba de tabela está em foco no renderer para as ferramentas locais
@@ -424,9 +441,8 @@ function registerExtractIpcHandlers(): void {
         continuation?: IAgentToolContinuation;
       },
     ) => {
-      if (activeWorkspaceState.getActiveDocument()) {
-        activeWorkspaceState.setActiveTableId(activeTable.id);
-      }
+      // Garante que a tabela ativa enviada pelo renderer esteja disponível para as ferramentas locais no processo Main
+      activeWorkspaceState.ensureActiveTable(activeTable, options?.projectId);
       return runAgentToolLoopUseCase.execute({
         agent,
         prompt,

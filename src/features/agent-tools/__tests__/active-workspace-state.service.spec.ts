@@ -106,4 +106,36 @@ describe('ActiveWorkspaceStateService (T14)', () => {
     expect(service.getActiveDocument()?.summary.totalRows).toBe(2);
     expect(service.getActiveTable()?.id).toBe('tbl-merged');
   });
+
+  it('inicializa e sincroniza a tabela ativa via ensureActiveTable mesmo quando nenhum documento foi salvo antes', async () => {
+    const persistSpy = vi.fn(async () => undefined);
+    const service = new ActiveWorkspaceStateService(persistSpy);
+
+    const incomingTable: IExtractedTable = {
+      id: 'proj-1-tbl-1',
+      name: 'Estagiarios 122026 · Tabela 1',
+      pageRange: { start: 1, end: 1 },
+      columns: [
+        { id: 'col-1', header: 'Nome', semanticType: 'name', confidence: 1 },
+        { id: 'col-2', header: 'Faixa Etária', semanticType: 'generic', confidence: 0 },
+      ],
+      rows: [{ id: 'r1', sourcePage: 1, cells: { 'col-1': 'Ana', 'col-2': 'Jovem' } }],
+      issues: [],
+    };
+
+    // Sem nenhum setActiveDocument prévio, ensureActiveTable deve disponibilizar a tabela ativa para as ferramentas
+    service.ensureActiveTable(incomingTable, 'proj-1');
+    expect(service.getActiveTable()?.id).toBe('proj-1-tbl-1');
+    expect(service.getActiveTable()?.columns).toHaveLength(2);
+
+    // Alteração feita por uma ferramenta (ex.: table.remove_column) deve refletir em getActiveTable()
+    const mutated: IExtractedTable = {
+      ...incomingTable,
+      columns: [incomingTable.columns[0]],
+      rows: [{ id: 'r1', sourcePage: 1, cells: { 'col-1': 'Ana' } }],
+    };
+    await service.saveActiveTable(mutated);
+    expect(service.getActiveTable()?.columns).toHaveLength(1);
+    expect(persistSpy).toHaveBeenCalledTimes(1);
+  });
 });
