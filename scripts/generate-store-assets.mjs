@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(currentDir, '..');
 const outputDir = path.join(projectRoot, 'assets', 'store');
+const appxOutputDir = path.join(projectRoot, 'assets', 'appx');
 
 const BG_COLOR = '#0B221B';
 const GRAD_START = '#9DF26B';
@@ -83,20 +84,33 @@ function buildRobotMarksSvg(width, height, options = {}) {
 }
 
 const STORE_ASSETS = [
-  { fileName: 'store-poster-1440x2160.png', width: 1440, height: 2160, iconSizeRatio: 0.44, showLabel: true },
-  { fileName: 'store-box-2160x2160.png', width: 2160, height: 2160, iconSizeRatio: 0.46, showLabel: false },
-  { fileName: 'store-icon-300x300.png', width: 300, height: 300, iconSizeRatio: 0.72, showLabel: false },
-  { fileName: 'store-icon-150x150.png', width: 150, height: 150, iconSizeRatio: 0.80, showLabel: false },
-  { fileName: 'store-icon-71x71.png', width: 71, height: 71, iconSizeRatio: 0.86, showLabel: false },
+  { dir: outputDir, fileName: 'store-poster-1440x2160.png', width: 1440, height: 2160, iconSizeRatio: 0.44, showLabel: true },
+  { dir: outputDir, fileName: 'store-box-2160x2160.png', width: 2160, height: 2160, iconSizeRatio: 0.46, showLabel: false },
+  { dir: outputDir, fileName: 'store-icon-300x300.png', width: 300, height: 300, iconSizeRatio: 0.72, showLabel: false },
+  { dir: outputDir, fileName: 'store-icon-150x150.png', width: 150, height: 150, iconSizeRatio: 0.80, showLabel: false },
+  { dir: outputDir, fileName: 'store-icon-71x71.png', width: 71, height: 71, iconSizeRatio: 0.86, showLabel: false },
+];
+
+// Ativos exigidos pelo electron-builder em assets/appx/ para substituir as imagens padrão (SampleAppx.*)
+const APPX_ASSETS = [
+  { dir: appxOutputDir, fileName: 'StoreLogo.png', width: 50, height: 50, iconSizeRatio: 0.86, showLabel: false },
+  { dir: appxOutputDir, fileName: 'Square44x44Logo.png', width: 44, height: 44, iconSizeRatio: 0.86, showLabel: false },
+  { dir: appxOutputDir, fileName: 'Square150x150Logo.png', width: 150, height: 150, iconSizeRatio: 0.80, showLabel: false },
+  { dir: appxOutputDir, fileName: 'Wide310x150Logo.png', width: 310, height: 150, iconSizeRatio: 0.74, showLabel: false },
+  { dir: appxOutputDir, fileName: 'SmallTile.png', width: 71, height: 71, iconSizeRatio: 0.86, showLabel: false },
+  { dir: appxOutputDir, fileName: 'LargeTile.png', width: 310, height: 310, iconSizeRatio: 0.72, showLabel: false },
 ];
 
 /**
- * Renderiza todas as artes da Microsoft Store em PNG nas dimensões exatas via Chromium/Electron.
+ * Renderiza todas as artes da Microsoft Store e os tiles do pacote AppX em PNG via Chromium/Electron.
  */
 async function generateStoreAssets() {
+  // Aguarda o ciclo de vida do Electron e garante a criação das pastas de saída
   await app.whenReady();
   await mkdir(outputDir, { recursive: true });
+  await mkdir(appxOutputDir, { recursive: true });
 
+  // Cria uma janela offscreen para rasterizar os SVGs com fidelidade de gradiente
   const win = new BrowserWindow({
     show: false,
     width: 800,
@@ -105,7 +119,8 @@ async function generateStoreAssets() {
   });
   await win.loadURL('data:text/html,<html><body style="margin:0;background:transparent"></body></html>');
 
-  for (const spec of STORE_ASSETS) {
+  // Renderiza e grava cada arte da loja e cada tile do pacote AppX nas dimensões exatas
+  for (const spec of [...STORE_ASSETS, ...APPX_ASSETS]) {
     const svg = buildRobotMarksSvg(spec.width, spec.height, {
       iconSizeRatio: spec.iconSizeRatio,
       showLabel: spec.showLabel,
@@ -128,9 +143,10 @@ async function generateStoreAssets() {
     `);
 
     const pngBase64 = dataUrl.replace(/^data:image\/png;base64,/, '');
-    await writeFile(path.join(outputDir, spec.fileName), Buffer.from(pngBase64, 'base64'));
+    await writeFile(path.join(spec.dir, spec.fileName), Buffer.from(pngBase64, 'base64'));
   }
 
+  // Libera a janela auxiliar e encerra o processo Electron
   win.destroy();
   app.quit();
 }

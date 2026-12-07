@@ -27,6 +27,7 @@ appx:
   publisher: CN=D07A8D36-E9B7-4FAE-9ADD-5A25F2E63FAF
   publisherDisplayName: klawdyo.com
   displayName: Rowbot
+  backgroundColor: "#0B221B"
   artifactName: Rowbot-${version}.${ext}
   languages:
     - pt-BR
