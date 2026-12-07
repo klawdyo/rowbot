@@ -1,25 +1,64 @@
-name: Rowbot CI/CD
+name: Rowbot Release
 
+# Roda quando a main recebe commits (ou manualmente). Calcula a versão pelos
+# commits desde a última tag (scripts/version.mjs), gera RELEASE_NOTES.md
+# agrupado por tipo, cria a tag vX.Y.Z e publica o GitHub Release com o .appx
+# e SHA256SUMS. Sem commits feat/fix novos, nada é publicado.
 on:
   push:
     branches:
       - main
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
-permissions:
-  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  build-and-release-msix:
-    name: Build e Release MSIX/AppX (Rowbot)
-    runs-on: windows-latest
-
+  version:
+    name: Calcular versão
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
     steps:
-      - name: Baixar código-fonte
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: v
+        run: |
+          base=$(node scripts/version.mjs base)
+          next=$(node scripts/version.mjs next)
+          echo "Última versão: $base; próxima: $next"
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          if [ "$base" = "$next" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Sem commits feat/fix desde a última tag: nada a publicar."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  tests:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build e Release MSIX/AppX (Rowbot)
+    needs: [version, tests]
+    if: ${{ !cancelled() && needs.version.outputs.publish == 'true' && needs.tests.result == 'success' }}
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Baixar histórico completo e tags
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Configurar Node.js 22
         uses: actions/setup-node@v4
@@ -30,29 +69,47 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-      - name: Verificar tipos TypeScript
-        run: npm run typecheck
+      - name: Gerar notas do release
+        shell: pwsh
+        run: node scripts/version.mjs notes | Out-File -FilePath RELEASE_NOTES.md -Encoding utf8
 
-      - name: Executar suíte de testes
-        run: npm test
+      - name: Aplicar versão calculada no package.json
+        shell: pwsh
+        run: node scripts/version.mjs apply "${{ needs.version.outputs.version }}"
 
-      - name: Compilar renderer e Electron
-        run: npm run build:all
-
-      - name: Gerar pacote MSIX/AppX de validação (Pull Request)
-        if: github.event_name == 'pull_request'
+      - name: Compilar e empacotar MSIX/AppX
+        shell: pwsh
         run: npm run dist:win
 
-      - name: Enviar pacote MSIX/AppX como artifact
-        if: github.event_name == 'pull_request'
+      - name: Gerar SHA256SUMS do pacote AppX
+        shell: pwsh
+        run: |
+          $appxFiles = Get-ChildItem -Path release -Filter "*.appx"
+          if (-not $appxFiles) {
+            throw "Nenhum arquivo .appx encontrado em release/"
+          }
+          $lines = foreach ($file in $appxFiles) {
+            "{0}: {1:N2} MB" -f $file.Name, ($file.Length / 1MB) | Write-Host
+            "{0}  {1}" -f (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower(), $file.Name
+          }
+          $lines | Set-Content -Path release/SHA256SUMS -Encoding ascii
+          Get-Content release/SHA256SUMS
+
+      - name: Enviar artifacts do release
         uses: actions/upload-artifact@v4
         with:
           name: rowbot-windows-msix
-          path: release/*.appx
-          if-no-files-found: error
+          path: |
+            release/*.appx
+            release/SHA256SUMS
 
-      - name: Gerar e publicar Release no GitHub (push na main)
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run dist:win:publish
+      - name: Publicar no GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: v${{ needs.version.outputs.version }}
+          body_path: RELEASE_NOTES.md
+          files: |
+            release/*.appx
+            release/SHA256SUMS
