@@ -5,7 +5,9 @@ import {
   formatBrazilianPersonName,
   formatCellDeterministically,
   formatCellForDisplay,
+  getColumnFormatOptions,
   matchDeterministicLocalTool,
+  redactTextValue,
 } from '../domain/deterministic-column-formatter.service';
 
 describe('deterministic-column-formatter.service (Immutable Internal Value + Display Projection)', () => {
@@ -109,6 +111,27 @@ describe('deterministic-column-formatter.service (Immutable Internal Value + Dis
     applyDeterministicFormatToColumn(table, 'c-cpf', 'original');
     expect(formatCellForDisplay('cpf', table.columns[1].displayFormat, table.rows[0].cells['c-cpf'])).toBe(
       '52998224725',
+    );
+  });
+
+  it('supports title-case-ptbr and redact (LGPD) options for generic text columns as well as legacy name columns', () => {
+    // Ofuscação genérica de texto preserva a inicial de cada palavra e mascara o restante
+    expect(redactTextValue('Maria da Silva')).toBe('M**** d* S****');
+    expect(redactTextValue('Feminino')).toBe('F*******');
+    expect(redactTextValue('   ')).toBe('');
+
+    // Coluna generic (Texto) deve oferecer Original, Iniciais maiúsculas e Ofuscado (LGPD)
+    const textOptions = getColumnFormatOptions('generic').map((o) => o.mode);
+    expect(textOptions).toEqual(['original', 'title-case-ptbr', 'redact']);
+
+    expect(formatCellDeterministically('generic', 'title-case-ptbr', 'JOAO DA SILVA').formatted).toBe(
+      'Joao da Silva',
+    );
+    expect(formatCellDeterministically('generic', 'redact', 'Alexsandra Pereira').formatted).toBe(
+      'A********* P******',
+    );
+    expect(formatCellDeterministically('name', 'redact', 'Leticia Melo').formatted).toBe(
+      'L****** M***',
     );
   });
 });

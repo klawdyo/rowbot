@@ -58,6 +58,28 @@ export function formatBrazilianPersonName(rawValue: string): string {
 }
 
 /**
+ * Ofusca um texto genérico no padrão LGPD preservando apenas a primeira letra de cada palavra e mascarando o restante com asteriscos.
+ */
+export function redactTextValue(rawValue: string): string {
+  // Remove espaços excedentes e retorna vazio se não houver conteúdo visível
+  const normalized = rawValue.trim().replace(/\s+/g, ' ');
+  if (!normalized) {
+    return '';
+  }
+
+  // Preserva o primeiro caractere de cada palavra e substitui os demais por '*'
+  return normalized
+    .split(' ')
+    .map((word) => {
+      if (word.length <= 1) {
+        return '*';
+      }
+      return `${word.charAt(0)}${'*'.repeat(word.length - 1)}`;
+    })
+    .join(' ');
+}
+
+/**
  * Formata uma célula individual de forma 100% determinística usando os Value-Objects do validation-br ou regra PT-BR.
  */
 export function formatCellDeterministically(
@@ -76,10 +98,16 @@ export function formatCellDeterministically(
     return { formatted: rawValue, changed: false, valid: false };
   }
 
-  // Executa formatação determinística para nomes próprios em PT-BR
-  if (columnType === 'name' && mode === 'title-case-ptbr') {
-    const formatted = formatBrazilianPersonName(trimmed);
-    return { formatted, changed: formatted !== rawValue, valid: true };
+  // Executa formatação determinística para colunas de texto (generic e legado name)
+  if (columnType === 'generic' || columnType === 'name') {
+    if (mode === 'title-case-ptbr') {
+      const formatted = formatBrazilianPersonName(trimmed);
+      return { formatted, changed: formatted !== rawValue, valid: true };
+    }
+    if (mode === 'redact') {
+      const formatted = redactTextValue(trimmed);
+      return { formatted, changed: formatted !== rawValue, valid: true };
+    }
   }
 
   // Usa o Value-Object CPF de validation-br/cpf para mask(), value (só dígitos) e redact() (LGPD)
@@ -245,10 +273,12 @@ export function getColumnFormatOptions(columnType: SemanticColumnType): IColumnF
         { mode: 'normalize', label: 'Minúsculas limpas', example: 'nome@dominio.br' },
         { mode: 'redact', label: 'Ofuscado (LGPD)', example: 'no***e@dominio.br' },
       ];
+    case 'generic':
     case 'name':
       return [
         { mode: 'original', label: 'Original', example: 'Valor extraído' },
         { mode: 'title-case-ptbr', label: 'Iniciais maiúsculas', example: 'Maria da Silva' },
+        { mode: 'redact', label: 'Ofuscado (LGPD)', example: 'M**** d* S****' },
       ];
     case 'numeric':
       return [

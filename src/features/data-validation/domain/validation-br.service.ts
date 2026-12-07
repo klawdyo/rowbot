@@ -343,7 +343,7 @@ export function formatSemanticLabel(columnType: SemanticColumnType): string {
   // Mapeia cada identificador interno em inglês para o rótulo limpo exibido ao usuário
   switch (columnType) {
     case 'name':
-      return 'Nome';
+      return 'Texto';
     case 'email':
       return 'E-mail';
     case 'cpf':
