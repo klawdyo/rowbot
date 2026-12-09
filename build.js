@@ -23,7 +23,7 @@ const rows = people
 
 // URLs oficiais do projeto, da loja e do Antigravity CLI
 const GITHUB_URL = 'https://github.com/klawdyo/rowbot';
-const MICROSOFT_STORE_URL = 'https://apps.microsoft.com/detail/46301IdeiaSoftware.Rowbot';
+const MICROSOFT_STORE_URL = 'https://apps.microsoft.com/detail/9mv3pm7t0l8g';
 const ANTIGRAVITY_CLI_URL = 'https://antigravity.google/cli';
 
 // Ícones SVG desenhados com traço uniforme para navegação, recursos e IA
